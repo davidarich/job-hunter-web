@@ -456,6 +456,7 @@ def add_deleted_samples(user: User, companies: list[Company]) -> int:
         company = Company.objects.create(
             name=DELETED_COMPANY.name,
             website=f"https://{slugify(DELETED_COMPANY.name)}.example",
+            careers_url=f"https://{slugify(DELETED_COMPANY.name)}.example/careers",
             mission_statement=DELETED_COMPANY.mission_statement,
             is_deleted=True,
             deleted_at=timezone.now(),
@@ -593,6 +594,7 @@ def seed(
             company = Company.objects.create(
                 name=name,
                 website=f"https://{slugify(name)}.example",
+                careers_url=f"https://{slugify(name)}.example/careers",
                 is_staffing_agency=seed_company.is_staffing_agency,
                 mission_statement=seed_company.mission_statement,
             )

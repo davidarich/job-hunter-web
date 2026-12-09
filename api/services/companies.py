@@ -39,6 +39,7 @@ def company_out(company: Company) -> CompanyOut:
         id=company.id,
         name=company.name,
         website=company.website,
+        careers_url=company.careers_url,
         mission_statement=company.mission_statement,
         is_staffing_agency=company.is_staffing_agency,
         job_count=cast(int, vars(company).get("job_count", 0)),
@@ -60,6 +61,7 @@ def company_values(payload: CompanyIn | CompanyPatch) -> dict[str, str]:
     values = {
         "name": payload.name,
         "website": payload.website,
+        "careers_url": payload.careers_url,
         "mission_statement": payload.mission_statement,
         "is_staffing_agency": "true" if payload.is_staffing_agency else "false",
     }
@@ -108,6 +110,7 @@ def update_company(
     current = {
         "name": company.name,
         "website": company.website,
+        "careers_url": company.careers_url,
         "mission_statement": company.mission_statement,
         "is_staffing_agency": "true" if company.is_staffing_agency else "false",
     }

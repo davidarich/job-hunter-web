@@ -103,6 +103,7 @@ class CompanyRef(Schema):
 
 class CompanyOut(CompanyRef):
     website: str
+    careers_url: str
     mission_statement: str
     is_staffing_agency: bool
     job_count: int  # the caller's jobs at the company (not deleted)
@@ -113,6 +114,7 @@ class CompanyOut(CompanyRef):
 class CompanyIn(Schema):
     name: str
     website: str = ""
+    careers_url: str = ""
     mission_statement: str = ""
     is_staffing_agency: bool = False
 
@@ -120,6 +122,7 @@ class CompanyIn(Schema):
 class CompanyPatch(Schema):
     name: str = ""
     website: str = ""
+    careers_url: str = ""
     mission_statement: str = ""
     is_staffing_agency: bool = False
 

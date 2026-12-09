@@ -38,6 +38,18 @@
         </dd>
       </div>
       <div>
+        <dt class="text-xs text-ink-faint">Careers page</dt>
+        <dd class="mt-0.5 break-all text-ink">
+          {% if company.careers_url %}
+            <a href="{{ company.careers_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 underline-offset-2 hover:underline">
+              {{ company.careers_url }}
+              {% include "partials/icon.html" with name="external" class="size-3 text-ink-muted" %}
+              <span class="sr-only">(opens in a new tab)</span>
+            </a>
+          {% else %}<span class="text-ink-muted">Not listed</span>{% endif %}
+        </dd>
+      </div>
+      <div>
         <dt class="text-xs text-ink-faint">Added</dt>
         <dd class="mt-0.5 text-ink tabular-nums"><time datetime="{{ company.date_added|date:'c' }}">{{ company.date_added|date:"M j, Y" }}</time></dd>
       </div>

@@ -32,6 +32,13 @@
       </div>
 
       <div class="form-field">
+        <label for="{{ form.careers_url.id_for_label }}">{{ form.careers_url.label }} <span class="font-normal text-ink-faint">(optional)</span></label>
+        {{ form.careers_url }}
+        <p class="mt-1.5 text-xs text-ink-faint">{{ form.careers_url.help_text }}</p>
+        {{ form.careers_url.errors }}
+      </div>
+
+      <div class="form-field">
         <label for="{{ form.mission_statement.id_for_label }}">{{ form.mission_statement.label }} <span class="font-normal text-ink-faint">(optional)</span></label>
         {{ form.mission_statement }}
         <p class="mt-1.5 text-xs text-ink-faint">{{ form.mission_statement.help_text }}</p>

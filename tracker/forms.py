@@ -42,12 +42,17 @@ class CompanyForm(forms.ModelForm[Company]):
         fields: ClassVar[list[str]] = [
             "name",
             "website",
+            "careers_url",
             "mission_statement",
             "is_staffing_agency",
         ]
-        labels: ClassVar[dict[str, str]] = {"is_staffing_agency": "Staffing agency"}
+        labels: ClassVar[dict[str, str]] = {
+            "careers_url": "Careers page",
+            "is_staffing_agency": "Staffing agency",
+        }
         help_texts: ClassVar[dict[str, str]] = {
             "website": "For example, https://example.com",
+            "careers_url": "Where the company lists its open roles.",
             "mission_statement": "What the company says it's about, e.g. from its About page.",
             "is_staffing_agency": "Tick this for recruiters who hire on behalf of other companies.",
         }
@@ -58,6 +63,7 @@ class CompanyForm(forms.ModelForm[Company]):
             "website": forms.URLInput(
                 attrs={"placeholder": "https://", "autocomplete": "url"}
             ),
+            "careers_url": forms.URLInput(attrs={"placeholder": "https://"}),
             "mission_statement": forms.Textarea(attrs={"rows": 6, "class": "resize-y"}),
         }
 

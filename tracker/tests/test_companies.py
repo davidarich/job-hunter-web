@@ -58,6 +58,11 @@ class CompanyAddTests(TestCase):
         response = self.client.post(reverse("tracker:company_add"), {"name": "Acme"})
         self.assertRedirects(response, reverse("tracker:companies"))
 
+    def test_saves_the_careers_page(self):
+        _ = self.post(careers_url="acme.example/careers")
+        company = Company.objects.get()
+        self.assertEqual(company.careers_url, "https://acme.example/careers")
+
     def test_website_and_agency_are_optional(self):
         _ = self.post()
         company = active_companies().get()

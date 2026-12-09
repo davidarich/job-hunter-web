@@ -21,13 +21,14 @@ class CompanyApiTests(ApiTestCase):
             {
                 "name": " Acme ",
                 "website": "https://acme.example",
+                "careers_url": "https://acme.example/careers",
                 "is_staffing_agency": True,
             },
             status=201,
         )
         self.assertEqual(
-            {k: company[k] for k in ("name", "website", "mission_statement", "is_staffing_agency", "job_count")},
-            {"name": "Acme", "website": "https://acme.example", "mission_statement": "", "is_staffing_agency": True, "job_count": 0},
+            {k: company[k] for k in ("name", "website", "careers_url", "mission_statement", "is_staffing_agency", "job_count")},
+            {"name": "Acme", "website": "https://acme.example", "careers_url": "https://acme.example/careers", "mission_statement": "", "is_staffing_agency": True, "job_count": 0},
         )  # fmt: skip
         saved = Company.objects.get(id=company["id"])
         self.assertEqual(saved.creation_source, "api")

@@ -52,6 +52,8 @@ class Company(models.Model):
     )
     name: models.CharField[str] = models.CharField(max_length=200)
     website: models.URLField[str] = models.URLField(blank=True)
+    # Where the company lists its open roles; often a long hiring-system link.
+    careers_url: models.URLField[str] = models.URLField(max_length=500, blank=True)
     is_staffing_agency: models.BooleanField[bool] = models.BooleanField(default=False)
     mission_statement: models.TextField[str] = models.TextField(blank=True)
     # Soft delete: hidden everywhere in the app (still visible in the admin).
