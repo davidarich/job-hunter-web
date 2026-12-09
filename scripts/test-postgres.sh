@@ -37,13 +37,13 @@ else
     exit 1
 fi
 
-name="app-tracker-test-pg-${port}"
-password="app_tracker_test"
+name="job-hunter-web-test-pg-${port}"
+password="job_hunter_web_test"
 
 docker run --detach --rm --name "$name" \
-    --env POSTGRES_USER=app_tracker \
+    --env POSTGRES_USER=job_hunter_web \
     --env POSTGRES_PASSWORD="$password" \
-    --env POSTGRES_DB=app_tracker \
+    --env POSTGRES_DB=job_hunter_web \
     --publish "127.0.0.1:${port}:5432" \
     postgres:17 >/dev/null
 
@@ -53,7 +53,7 @@ trap 'docker stop "$name" >/dev/null 2>&1 || true' EXIT
 echo "Waiting for PostgreSQL on port ${port}..."
 ready=false
 for _ in $(seq 1 60); do
-    if docker exec "$name" pg_isready --username=app_tracker --dbname=app_tracker >/dev/null 2>&1; then
+    if docker exec "$name" pg_isready --username=job_hunter_web --dbname=job_hunter_web >/dev/null 2>&1; then
         ready=true
         break
     fi
@@ -66,5 +66,5 @@ fi
 
 # ${@+"$@"}: the arguments, if any (an empty "$@" trips `set -u` in the bash
 # 3.2 that macOS ships).
-DJANGO_DATABASE_URL="postgres://app_tracker:${password}@127.0.0.1:${port}/app_tracker" \
+DJANGO_DATABASE_URL="postgres://job_hunter_web:${password}@127.0.0.1:${port}/job_hunter_web" \
     "$python" manage.py test ${@+"$@"}

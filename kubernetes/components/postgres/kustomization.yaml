@@ -1,7 +1,7 @@
 # PostgreSQL in the cluster: one pod with a persistent volume, for when there's
 # no managed database. Enable it in ../../kustomization.yaml (`components:`),
 # set POSTGRES_PASSWORD in secrets.env (components/secrets-env), and point DJANGO_DATABASE_URL at
-# app-tracker-postgres:5432. Back it up with pg_dump (README.md).
+# job-hunter-web-postgres:5432. Back it up with pg_dump (README.md).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 

@@ -1,7 +1,7 @@
 """The JSON API, served at /api/v1/.
 
 The web app includes these URLs alongside its own; a process started with
-DJANGO_ROLE=api serves only these (see app_tracker/settings.py), so the API
+DJANGO_ROLE=api serves only these (see job_hunter_web/settings.py), so the API
 can run in a container of its own.
 """
 

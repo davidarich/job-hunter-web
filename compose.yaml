@@ -8,29 +8,29 @@
 # serving them under other names, e.g. behind a proxy with HTTPS.
 #
 # With SQLite (the default), they share the database file on the
-# app-tracker-data volume (the same volume `docker run` uses in the README):
+# job-hunter-web-data volume (the same volume `docker run` uses in the README):
 #
 #   DJANGO_SECRET_KEY="<a long random string>" docker compose up -d --build
 #
 # SQLite is fine for these containers on one machine. With PostgreSQL, the
-# `postgres` profile adds a database container (data on the app-tracker-pg
+# `postgres` profile adds a database container (data on the job-hunter-web-pg
 # volume). Set its password, and the URL the containers connect with:
 #
 #   DJANGO_SECRET_KEY="<a long random string>" \
 #   POSTGRES_PASSWORD="<a password>" \
-#   DJANGO_DATABASE_URL="postgres://app_tracker:<the password>@db:5432/app_tracker" \
+#   DJANGO_DATABASE_URL="postgres://job_hunter_web:<the password>@db:5432/job_hunter_web" \
 #   docker compose --profile postgres up -d --build
 #
 # To use a PostgreSQL server elsewhere (e.g. a managed one), set only
 # DJANGO_DATABASE_URL, to that server, and leave out the profile.
-# Uploaded files stay on the app-tracker-data volume either way.
+# Uploaded files stay on the job-hunter-web-data volume either way.
 
 services:
   web:
     build:
       context: .
       target: web
-    image: app-tracker
+    image: job-hunter-web
     ports:
       - "8000:8000"
     environment: &environment
@@ -41,7 +41,7 @@ services:
       # Reverse proxies in front of the containers (for rate limits).
       DJANGO_TRUSTED_PROXY_COUNT: ${DJANGO_TRUSTED_PROXY_COUNT:-0}
     volumes:
-      - app-tracker-data:/app/data
+      - job-hunter-web-data:/app/data
     depends_on:
       db:
         condition: service_healthy
@@ -62,12 +62,12 @@ services:
     build:
       context: .
       target: api
-    image: app-tracker-api
+    image: job-hunter-web-api
     ports:
       - "8001:8001"
     environment: *environment
     volumes:
-      - app-tracker-data:/app/data
+      - job-hunter-web-data:/app/data
     depends_on:
       web:
         condition: service_healthy
@@ -77,7 +77,7 @@ services:
     build:
       context: .
       target: mcp
-    image: app-tracker-mcp
+    image: job-hunter-web-mcp
     ports:
       - "8002:8002"
     environment:
@@ -86,7 +86,7 @@ services:
       # web-based MCP clients; apps that aren't browsers need none.
       DJANGO_MCP_ALLOWED_ORIGINS: ${DJANGO_MCP_ALLOWED_ORIGINS:-}
     volumes:
-      - app-tracker-data:/app/data
+      - job-hunter-web-data:/app/data
     depends_on:
       web:
         condition: service_healthy
@@ -106,22 +106,22 @@ services:
     image: postgres:17
     profiles: ["postgres"]
     environment:
-      POSTGRES_USER: app_tracker
-      POSTGRES_DB: app_tracker
+      POSTGRES_USER: job_hunter_web
+      POSTGRES_DB: job_hunter_web
       # Required: the database refuses to start without a password.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
-      - app-tracker-pg:/var/lib/postgresql/data
+      - job-hunter-web-pg:/var/lib/postgresql/data
     # Not published on the host: only the app's containers reach it.
     healthcheck:
-      test: ["CMD", "pg_isready", "--username=app_tracker", "--dbname=app_tracker"]
+      test: ["CMD", "pg_isready", "--username=job_hunter_web", "--dbname=job_hunter_web"]
       interval: 5s
       timeout: 5s
       retries: 12
     restart: unless-stopped
 
 volumes:
-  app-tracker-data:
-    name: app-tracker-data
-  app-tracker-pg:
-    name: app-tracker-pg
+  job-hunter-web-data:
+    name: job-hunter-web-data
+  job-hunter-web-pg:
+    name: job-hunter-web-pg

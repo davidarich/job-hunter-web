@@ -500,10 +500,10 @@ Run PostgreSQL in Docker (or install it), point the app at it and create the
 tables:
 
 ```powershell
-docker run -d --name app-tracker-pg -p 127.0.0.1:5432:5432 `
-  -e POSTGRES_USER=app_tracker -e POSTGRES_PASSWORD=app_tracker -e POSTGRES_DB=app_tracker `
-  -v app-tracker-pg-dev:/var/lib/postgresql/data postgres:17
-$env:DJANGO_DATABASE_URL = "postgres://app_tracker:app_tracker@localhost:5432/app_tracker"
+docker run -d --name job-hunter-web-pg -p 127.0.0.1:5432:5432 `
+  -e POSTGRES_USER=job_hunter_web -e POSTGRES_PASSWORD=job_hunter_web -e POSTGRES_DB=job_hunter_web `
+  -v job-hunter-web-pg-dev:/var/lib/postgresql/data postgres:17
+$env:DJANGO_DATABASE_URL = "postgres://job_hunter_web:job_hunter_web@localhost:5432/job_hunter_web"
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py tailwind runserver
@@ -533,8 +533,8 @@ shell script isn't executable after a checkout, run it with
 - **Backups:**
 
   ```powershell
-  pg_dump --format=custom --file=app_tracker.dump $env:DJANGO_DATABASE_URL
-  pg_restore --clean --if-exists --dbname=$env:DJANGO_DATABASE_URL app_tracker.dump
+  pg_dump --format=custom --file=job_hunter_web.dump $env:DJANGO_DATABASE_URL
+  pg_restore --clean --if-exists --dbname=$env:DJANGO_DATABASE_URL job_hunter_web.dump
   ```
 
   Back up `DJANGO_MEDIA_ROOT` too, for uploaded files.
@@ -542,23 +542,23 @@ shell script isn't executable after a checkout, run it with
 ## Docker
 
 ```powershell
-docker build -t app-tracker .
-docker run -d --name app-tracker -p 8000:8000 `
+docker build -t job-hunter-web .
+docker run -d --name job-hunter-web -p 8000:8000 `
   -e DJANGO_SECRET_KEY="<a long random string>" `
-  -v app-tracker-data:/app/data `
-  app-tracker
-docker exec -it app-tracker python manage.py createsuperuser
+  -v job-hunter-web-data:/app/data `
+  job-hunter-web
+docker exec -it job-hunter-web python manage.py createsuperuser
 ```
 
 Then open http://localhost:8000/admin/. The SQLite database is stored in the
-`app-tracker-data` volume, so it survives container rebuilds.
+`job-hunter-web-data` volume, so it survives container rebuilds.
 
 ### Web app, API and MCP server in separate containers
 
 The Dockerfile has three targets: `web` (the default, the site with the API),
 `api` (only the API, without the site's stylesheet build) and `mcp` (the
 [MCP server](#mcp-server)). `compose.yaml` runs all three, sharing the
-`app-tracker-data` volume:
+`job-hunter-web-data` volume:
 
 ```powershell
 $env:DJANGO_SECRET_KEY = "<a long random string>"
@@ -575,13 +575,13 @@ with HTTPS), set `DJANGO_OAUTH_ISSUER` and `DJANGO_MCP_RESOURCE_URL` for all
 three.
 
 With PostgreSQL, the `postgres` profile adds a database container. It keeps its
-data on the `app-tracker-pg` volume and is reachable only from the app's
+data on the `job-hunter-web-pg` volume and is reachable only from the app's
 containers. Set its password, and the URL both containers connect with:
 
 ```powershell
 $env:DJANGO_SECRET_KEY = "<a long random string>"
 $env:POSTGRES_PASSWORD = "<a password>"
-$env:DJANGO_DATABASE_URL = "postgres://app_tracker:<the password>@db:5432/app_tracker"
+$env:DJANGO_DATABASE_URL = "postgres://job_hunter_web:<the password>@db:5432/job_hunter_web"
 docker compose --profile postgres up -d --build
 ```
 

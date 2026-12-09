@@ -2,8 +2,8 @@
 
 Set DJANGO_DATABASE_URL to use PostgreSQL, for example:
 
-    postgres://app_tracker:<password>@localhost:5432/app_tracker
-    postgres://app_tracker:<password>@db.example.com:5432/app_tracker?sslmode=require
+    postgres://job_hunter_web:<password>@localhost:5432/job_hunter_web
+    postgres://job_hunter_web:<password>@db.example.com:5432/job_hunter_web?sslmode=require
 
 Query parameters such as sslmode are passed to the PostgreSQL driver (psycopg).
 Without DJANGO_DATABASE_URL, the app uses the SQLite file at DJANGO_DB_PATH

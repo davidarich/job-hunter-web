@@ -1,21 +1,21 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: app-tracker-postgres
+  name: job-hunter-web-postgres
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: postgres
 spec:
-  serviceName: app-tracker-postgres
+  serviceName: job-hunter-web-postgres
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: postgres
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: app-tracker
+        app.kubernetes.io/name: job-hunter-web
         app.kubernetes.io/component: postgres
     spec:
       automountServiceAccountToken: false
@@ -38,25 +38,25 @@ spec:
               containerPort: 5432
           env:
             - name: POSTGRES_USER
-              value: app_tracker
+              value: job_hunter_web
             - name: POSTGRES_DB
-              value: app_tracker
+              value: job_hunter_web
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: app-tracker-secrets
+                  name: job-hunter-web-secrets
                   key: POSTGRES_PASSWORD
             # A folder inside the volume: its root may hold lost+found.
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           readinessProbe:
             exec:
-              command: ["pg_isready", "--username=app_tracker", "--dbname=app_tracker"]
+              command: ["pg_isready", "--username=job_hunter_web", "--dbname=job_hunter_web"]
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             exec:
-              command: ["pg_isready", "--username=app_tracker", "--dbname=app_tracker"]
+              command: ["pg_isready", "--username=job_hunter_web", "--dbname=job_hunter_web"]
             initialDelaySeconds: 30
             periodSeconds: 20
             timeoutSeconds: 5
@@ -87,7 +87,7 @@ spec:
     - metadata:
         name: data
         labels:
-          app.kubernetes.io/name: app-tracker
+          app.kubernetes.io/name: job-hunter-web
           app.kubernetes.io/component: postgres
       spec:
         accessModes:
@@ -99,14 +99,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: app-tracker-postgres
+  name: job-hunter-web-postgres
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: postgres
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: postgres
   ports:
     - name: postgres
@@ -117,11 +117,11 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: app-tracker-postgres
+  name: job-hunter-web-postgres
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: postgres
   policyTypes:
     - Ingress

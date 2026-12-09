@@ -1,5 +1,5 @@
 """
-Django settings for app_tracker project.
+Django settings for job_hunter_web project.
 
 For more information on this file, see
 https://docs.djangoproject.com/en/stable/topics/settings/
@@ -11,7 +11,7 @@ from pathlib import Path
 import django_stubs_ext
 from django.core.exceptions import ImproperlyConfigured
 
-from app_tracker.database import database_settings
+from job_hunter_web.database import database_settings
 
 # Let Django classes such as ModelAdmin take type arguments at runtime
 # (e.g. ModelAdmin[Company]), as the type stubs expect.
@@ -93,7 +93,7 @@ WEB_MIDDLEWARE = [
 ]
 MIDDLEWARE = WEB_MIDDLEWARE if ROLE == "web" else API_MIDDLEWARE
 
-ROOT_URLCONF = "app_tracker.urls" if ROLE == "web" else "api.urls"
+ROOT_URLCONF = "job_hunter_web.urls" if ROLE == "web" else "api.urls"
 
 TEMPLATES: list[dict[str, object]] = [
     {
@@ -110,14 +110,14 @@ TEMPLATES: list[dict[str, object]] = [
     },
 ]
 
-WSGI_APPLICATION = "app_tracker.wsgi.application"
+WSGI_APPLICATION = "job_hunter_web.wsgi.application"
 
 
 # Database
 # https://docs.djangoproject.com/en/stable/ref/settings/#databases
 
 # SQLite by default; PostgreSQL when DJANGO_DATABASE_URL is set. See
-# app_tracker/database.py.
+# job_hunter_web/database.py.
 DATABASES = database_settings(os.environ, BASE_DIR)
 
 

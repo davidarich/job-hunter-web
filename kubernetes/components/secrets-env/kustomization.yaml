@@ -1,15 +1,15 @@
-# The Secret app-tracker-secrets (DJANGO_SECRET_KEY, DJANGO_DATABASE_URL and,
+# The Secret job-hunter-web-secrets (DJANGO_SECRET_KEY, DJANGO_DATABASE_URL and,
 # with components/postgres, POSTGRES_PASSWORD), generated from secrets.env in
 # this folder (not committed; copy secrets.env.example). Enable it in
 # ../../kustomization.yaml (`components:`).
 #
 # Leave it out when the Secret comes from elsewhere, e.g. a sealed or external
-# secret named app-tracker-secrets in a GitOps overlay that uses kubernetes/ as
+# secret named job-hunter-web-secrets in a GitOps overlay that uses kubernetes/ as
 # its base.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 
 secretGenerator:
-  - name: app-tracker-secrets
+  - name: job-hunter-web-secrets
     envs:
       - secrets.env

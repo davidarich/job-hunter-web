@@ -1,5 +1,5 @@
 """
-URL configuration for app_tracker project.
+URL configuration for job_hunter_web project.
 
 The `urlpatterns` list routes URLs to views. For more information please see:
     https://docs.djangoproject.com/en/stable/topics/http/urls/

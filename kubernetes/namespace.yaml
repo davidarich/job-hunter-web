@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: app-tracker
+  name: job-hunter-web
   labels:
     # Refuse pods that run as root, escalate privileges or skip seccomp.
     pod-security.kubernetes.io/enforce: restricted

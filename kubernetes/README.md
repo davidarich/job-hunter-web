@@ -8,7 +8,7 @@ database.
 | File                      | What it is                                                                                            |
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `kustomization.yaml`      | Images and tags, settings (a ConfigMap) and the components to use: **edit this**                      |
-| `namespace.yaml`          | The `app-tracker` namespace, enforcing the `restricted` Pod Security Standard                         |
+| `namespace.yaml`          | The `job-hunter-web` namespace, enforcing the `restricted` Pod Security Standard                         |
 | `serviceaccount.yaml`     | The pods' service account, with no Kubernetes API access                                              |
 | `migrate-job.yaml`        | A Job that applies database migrations for each release                                               |
 | `web.yaml`                | The site (and API): Deployment, Service, HorizontalPodAutoscaler and PodDisruptionBudget              |
@@ -17,7 +17,7 @@ database.
 | `uploads-pvc.yaml`        | The volume for uploaded files, used by the web pods                                                   |
 | `ingress.yaml`            | HTTPS for the site and the MCP server, on two hostnames                                               |
 | `network-policy.yaml`     | Denies connections into the namespace except to the app's HTTP ports                                  |
-| `components/secrets-env/` | The `app-tracker-secrets` Secret, generated from `secrets.env` (not committed; see the example)       |
+| `components/secrets-env/` | The `job-hunter-web-secrets` Secret, generated from `secrets.env` (not committed; see the example)       |
 | `components/postgres/`    | Optional: PostgreSQL in the cluster (a StatefulSet), when there's no managed database                 |
 
 ## What you need
@@ -27,12 +27,12 @@ database.
 
   ```powershell
   $tag = "1.0.0"
-  docker build --target web -t registry.example.com/app-tracker:$tag .
-  docker build --target api -t registry.example.com/app-tracker-api:$tag .
-  docker build --target mcp -t registry.example.com/app-tracker-mcp:$tag .
-  docker push registry.example.com/app-tracker:$tag
-  docker push registry.example.com/app-tracker-api:$tag
-  docker push registry.example.com/app-tracker-mcp:$tag
+  docker build --target web -t registry.example.com/job-hunter-web:$tag .
+  docker build --target api -t registry.example.com/job-hunter-web-api:$tag .
+  docker build --target mcp -t registry.example.com/job-hunter-web-mcp:$tag .
+  docker push registry.example.com/job-hunter-web:$tag
+  docker push registry.example.com/job-hunter-web-api:$tag
+  docker push registry.example.com/job-hunter-web-mcp:$tag
   ```
 
 - **PostgreSQL**: a managed database, or `components/postgres`. SQLite won't
@@ -40,7 +40,7 @@ database.
 - **A ReadWriteMany storage class** for uploads, since every web replica mounts
   them (see `uploads-pvc.yaml` for running one web replica instead).
 - **An ingress controller** that terminates TLS, and a certificate (e.g. from
-  cert-manager) in the `app-tracker-tls` secret.
+  cert-manager) in the `job-hunter-web-tls` secret.
 - **metrics-server**, for the autoscalers.
 
 ## Deploying
@@ -63,13 +63,13 @@ database.
    ```powershell
    kubectl kustomize kubernetes/
    kubectl apply -k kubernetes/
-   kubectl -n app-tracker rollout status deployment/app-tracker-web
+   kubectl -n job-hunter-web rollout status deployment/job-hunter-web-web
    ```
 
 4. Create your account:
 
    ```powershell
-   kubectl -n app-tracker exec -it deployment/app-tracker-web -- python manage.py createsuperuser
+   kubectl -n job-hunter-web exec -it deployment/job-hunter-web-web -- python manage.py createsuperuser
    ```
 
 ### Upgrading
@@ -78,7 +78,7 @@ Push the new images, set the new tag in `kustomization.yaml`, and replace the
 migrate Job (its pod template can't be changed in place):
 
 ```powershell
-kubectl -n app-tracker delete job app-tracker-migrate --ignore-not-found
+kubectl -n job-hunter-web delete job job-hunter-web-migrate --ignore-not-found
 kubectl apply -k kubernetes/
 ```
 
@@ -99,19 +99,19 @@ kind: Kustomization
 resources:
   - https://github.com/davidarich/application-tracker//kubernetes?ref=<commit>
 images:
-  - name: app-tracker
-    newName: registry.example.com/app-tracker
+  - name: job-hunter-web
+    newName: registry.example.com/job-hunter-web
     newTag: <tag>
-  # ... app-tracker-api and app-tracker-mcp, the same tag
+  # ... job-hunter-web-api and job-hunter-web-mcp, the same tag
 configMapGenerator:
-  - name: app-tracker-config
+  - name: job-hunter-web-config
     behavior: merge
     literals:
       - DJANGO_ALLOWED_HOSTS=tracker.example.org,mcp.tracker.example.org,localhost
       # ... and the other hostname settings
 ```
 
-The base generates no Secret: provide `app-tracker-secrets` with
+The base generates no Secret: provide `job-hunter-web-secrets` with
 `DJANGO_SECRET_KEY` and `DJANGO_DATABASE_URL` (e.g. a sealed or external
 secret), and patch the Ingress hosts, the uploads volume and the replicas as
 needed. The migrate Job's pod template can't be changed, so a GitOps tool must
@@ -156,5 +156,5 @@ volume, e.g. with your storage's snapshots or Velero. With
 `components/postgres`:
 
 ```powershell
-kubectl -n app-tracker exec app-tracker-postgres-0 -- pg_dump --format=custom --username=app_tracker app_tracker > app_tracker.dump
+kubectl -n job-hunter-web exec job-hunter-web-postgres-0 -- pg_dump --format=custom --username=job_hunter_web job_hunter_web > job_hunter_web.dump
 ```

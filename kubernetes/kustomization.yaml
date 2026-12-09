@@ -5,11 +5,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: app-tracker
+namespace: job-hunter-web
 
 labels:
   - pairs:
-      app.kubernetes.io/part-of: app-tracker
+      app.kubernetes.io/part-of: job-hunter-web
       app.kubernetes.io/managed-by: kustomize
     includeSelectors: false
 
@@ -24,7 +24,7 @@ resources:
   - ingress.yaml
   - network-policy.yaml
 
-# The pods read the Secret app-tracker-secrets (DJANGO_SECRET_KEY,
+# The pods read the Secret job-hunter-web-secrets (DJANGO_SECRET_KEY,
 # DJANGO_DATABASE_URL). components/secrets-env generates it from a secrets.env
 # file; leave that out when the Secret comes from elsewhere (e.g. a sealed
 # secret in an overlay that uses this folder as its base).
@@ -35,26 +35,26 @@ resources:
 #   - components/secrets-env
 #   - components/postgres
 
-# The manifests use the image names app-tracker, app-tracker-api and
-# app-tracker-mcp: the three targets of the Dockerfile (web, api and mcp).
+# The manifests use the image names job-hunter-web, job-hunter-web-api and
+# job-hunter-web-mcp: the three targets of the Dockerfile (web, api and mcp).
 # Push them to your registry and point the names at it, here or in an overlay:
-#   kustomize edit set image app-tracker=registry.example.com/app-tracker:1.4.0
+#   kustomize edit set image job-hunter-web=registry.example.com/job-hunter-web:1.4.0
 # All three must be the same version: api and mcp wait for its migrations.
 # images:
-#   - name: app-tracker
-#     newName: registry.example.com/app-tracker
+#   - name: job-hunter-web
+#     newName: registry.example.com/job-hunter-web
 #     newTag: "1.0.0"
-#   - name: app-tracker-api
-#     newName: registry.example.com/app-tracker-api
+#   - name: job-hunter-web-api
+#     newName: registry.example.com/job-hunter-web-api
 #     newTag: "1.0.0"
-#   - name: app-tracker-mcp
-#     newName: registry.example.com/app-tracker-mcp
+#   - name: job-hunter-web-mcp
+#     newName: registry.example.com/job-hunter-web-mcp
 #     newTag: "1.0.0"
 
 # Settings shared by every pod. The generated name has a hash of the contents,
 # so changing a value here rolls out the Deployments that use it.
 configMapGenerator:
-  - name: app-tracker-config
+  - name: job-hunter-web-config
     literals:
       - DJANGO_DEBUG=0
       # Every public hostname, plus localhost for the kubelet's probes.

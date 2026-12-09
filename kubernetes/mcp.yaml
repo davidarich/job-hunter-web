@@ -3,16 +3,16 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: app-tracker-mcp
+  name: job-hunter-web-mcp
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: mcp
 spec:
   # No replicas: the HorizontalPodAutoscaler below sets them.
   revisionHistoryLimit: 5
   selector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: mcp
   strategy:
     type: RollingUpdate
@@ -22,10 +22,10 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: app-tracker
+        app.kubernetes.io/name: job-hunter-web
         app.kubernetes.io/component: mcp
     spec:
-      serviceAccountName: app-tracker
+      serviceAccountName: job-hunter-web
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 40
       securityContext:
@@ -40,19 +40,19 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: app-tracker
+              app.kubernetes.io/name: job-hunter-web
               app.kubernetes.io/component: mcp
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: app-tracker
+              app.kubernetes.io/name: job-hunter-web
               app.kubernetes.io/component: mcp
       initContainers:
         # Start only once the migrate Job has brought the database up to date.
         - name: wait-for-migrations
-          image: app-tracker-mcp
+          image: job-hunter-web-mcp
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -60,9 +60,9 @@ spec:
             - until python manage.py migrate --check >/dev/null; do echo "Waiting for migrations..."; sleep 5; done
           envFrom:
             - configMapRef:
-                name: app-tracker-config
+                name: job-hunter-web-config
             - secretRef:
-                name: app-tracker-secrets
+                name: job-hunter-web-secrets
           resources:
             requests:
               cpu: 50m
@@ -79,7 +79,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: mcp
-          image: app-tracker-mcp
+          image: job-hunter-web-mcp
           imagePullPolicy: IfNotPresent
           command:
             - uvicorn
@@ -93,9 +93,9 @@ spec:
               containerPort: 8002
           envFrom:
             - configMapRef:
-                name: app-tracker-config
+                name: job-hunter-web-config
             - secretRef:
-                name: app-tracker-secrets
+                name: job-hunter-web-secrets
           startupProbe:
             httpGet:
               path: /healthz
@@ -153,14 +153,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: app-tracker-mcp
+  name: job-hunter-web-mcp
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: mcp
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: mcp
   ports:
     - name: http
@@ -170,15 +170,15 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: app-tracker-mcp
+  name: job-hunter-web-mcp
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: mcp
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: app-tracker-mcp
+    name: job-hunter-web-mcp
   minReplicas: 2
   maxReplicas: 4
   metrics:
@@ -192,13 +192,13 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: app-tracker-mcp
+  name: job-hunter-web-mcp
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: mcp
 spec:
   maxUnavailable: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: mcp

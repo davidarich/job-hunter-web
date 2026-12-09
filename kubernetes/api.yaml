@@ -3,16 +3,16 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: app-tracker-api
+  name: job-hunter-web-api
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: api
 spec:
   # No replicas: the HorizontalPodAutoscaler below sets them.
   revisionHistoryLimit: 5
   selector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: api
   strategy:
     type: RollingUpdate
@@ -22,10 +22,10 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: app-tracker
+        app.kubernetes.io/name: job-hunter-web
         app.kubernetes.io/component: api
     spec:
-      serviceAccountName: app-tracker
+      serviceAccountName: job-hunter-web
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 40
       securityContext:
@@ -40,19 +40,19 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: app-tracker
+              app.kubernetes.io/name: job-hunter-web
               app.kubernetes.io/component: api
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: app-tracker
+              app.kubernetes.io/name: job-hunter-web
               app.kubernetes.io/component: api
       initContainers:
         # Start only once the migrate Job has brought the database up to date.
         - name: wait-for-migrations
-          image: app-tracker-api
+          image: job-hunter-web-api
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -60,9 +60,9 @@ spec:
             - until python manage.py migrate --check >/dev/null; do echo "Waiting for migrations..."; sleep 5; done
           envFrom:
             - configMapRef:
-                name: app-tracker-config
+                name: job-hunter-web-config
             - secretRef:
-                name: app-tracker-secrets
+                name: job-hunter-web-secrets
           resources:
             requests:
               cpu: 50m
@@ -79,11 +79,11 @@ spec:
               mountPath: /tmp
       containers:
         - name: api
-          image: app-tracker-api
+          image: job-hunter-web-api
           imagePullPolicy: IfNotPresent
           command:
             - gunicorn
-            - app_tracker.wsgi:application
+            - job_hunter_web.wsgi:application
             - --bind=0.0.0.0:8001
             - --workers=2
             - --worker-tmp-dir=/tmp
@@ -94,9 +94,9 @@ spec:
               containerPort: 8001
           envFrom:
             - configMapRef:
-                name: app-tracker-config
+                name: job-hunter-web-config
             - secretRef:
-                name: app-tracker-secrets
+                name: job-hunter-web-secrets
           startupProbe:
             httpGet:
               path: /api/v1/openapi.json
@@ -154,14 +154,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: app-tracker-api
+  name: job-hunter-web-api
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: api
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: api
   ports:
     - name: http
@@ -171,15 +171,15 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: app-tracker-api
+  name: job-hunter-web-api
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: api
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: app-tracker-api
+    name: job-hunter-web-api
   minReplicas: 2
   maxReplicas: 4
   metrics:
@@ -193,13 +193,13 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: app-tracker-api
+  name: job-hunter-web-api
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
     app.kubernetes.io/component: api
 spec:
   maxUnavailable: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: app-tracker
+      app.kubernetes.io/name: job-hunter-web
       app.kubernetes.io/component: api

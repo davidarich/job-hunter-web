@@ -29,7 +29,7 @@ def run_django(role: str, *args: str) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as folder:
         env = {
             **os.environ,
-            "DJANGO_SETTINGS_MODULE": "app_tracker.settings",
+            "DJANGO_SETTINGS_MODULE": "job_hunter_web.settings",
             "DJANGO_ROLE": role,
             "DJANGO_DEBUG": "0",
             "DJANGO_ALLOWED_HOSTS": "testserver",

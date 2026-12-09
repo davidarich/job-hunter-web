@@ -7,7 +7,7 @@ import os
 
 import django
 
-_ = os.environ.setdefault("DJANGO_SETTINGS_MODULE", "app_tracker.settings")
+_ = os.environ.setdefault("DJANGO_SETTINGS_MODULE", "job_hunter_web.settings")
 _ = os.environ.setdefault("DJANGO_ROLE", "mcp")
 django.setup()
 

@@ -9,11 +9,11 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: app-tracker
+  name: job-hunter-web
   labels:
-    app.kubernetes.io/name: app-tracker
+    app.kubernetes.io/name: job-hunter-web
   # annotations:
-    # With cert-manager, to issue the certificate in app-tracker-tls:
+    # With cert-manager, to issue the certificate in job-hunter-web-tls:
     # cert-manager.io/cluster-issuer: letsencrypt
     # Resume PDFs are uploaded through the site: if your controller limits
     # request bodies (some allow only 1 MB), raise it with its own annotation.
@@ -24,7 +24,7 @@ spec:
     - hosts:
         - tracker.example.com
         - mcp.tracker.example.com
-      secretName: app-tracker-tls
+      secretName: job-hunter-web-tls
   rules:
     - host: tracker.example.com
       http:
@@ -33,14 +33,14 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: app-tracker-api
+                name: job-hunter-web-api
                 port:
                   name: http
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: app-tracker-web
+                name: job-hunter-web-web
                 port:
                   name: http
     - host: mcp.tracker.example.com
@@ -50,6 +50,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: app-tracker-mcp
+                name: job-hunter-web-mcp
                 port:
                   name: http

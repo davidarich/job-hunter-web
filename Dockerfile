@@ -43,7 +43,7 @@ EXPOSE 8001
 
 # The web container owns the database schema: this refuses to start (and
 # restarts until it's ready) while there are migrations it hasn't applied.
-CMD ["sh", "-c", "python manage.py migrate --check && exec gunicorn app_tracker.wsgi:application --bind 0.0.0.0:8001 --workers 2"]
+CMD ["sh", "-c", "python manage.py migrate --check && exec gunicorn job_hunter_web.wsgi:application --bind 0.0.0.0:8001 --workers 2"]
 
 
 # --- MCP server ------------------------------------------------------------------
@@ -72,4 +72,4 @@ RUN python manage.py tailwind build \
 USER app
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn app_tracker.wsgi:application --bind 0.0.0.0:8000 --workers 2"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn job_hunter_web.wsgi:application --bind 0.0.0.0:8000 --workers 2"]

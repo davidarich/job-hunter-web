@@ -21,13 +21,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$name = "app-tracker-test-pg-$Port"
-$password = "app_tracker_test"
+$name = "job-hunter-web-test-pg-$Port"
+$password = "job_hunter_web_test"
 
 docker run --detach --rm --name $name `
-    --env POSTGRES_USER=app_tracker `
+    --env POSTGRES_USER=job_hunter_web `
     --env POSTGRES_PASSWORD=$password `
-    --env POSTGRES_DB=app_tracker `
+    --env POSTGRES_DB=job_hunter_web `
     --publish "127.0.0.1:${Port}:5432" `
     postgres:17 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Couldn't start the PostgreSQL container." }
@@ -37,13 +37,13 @@ try {
     Write-Host "Waiting for PostgreSQL on port $Port..."
     $ready = $false
     foreach ($attempt in 1..60) {
-        docker exec $name pg_isready --username=app_tracker --dbname=app_tracker 2>$null | Out-Null
+        docker exec $name pg_isready --username=job_hunter_web --dbname=job_hunter_web 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { $ready = $true; break }
         Start-Sleep -Seconds 1
     }
     if (-not $ready) { throw "PostgreSQL didn't become ready within 60 seconds." }
 
-    $env:DJANGO_DATABASE_URL = "postgres://app_tracker:${password}@127.0.0.1:${Port}/app_tracker"
+    $env:DJANGO_DATABASE_URL = "postgres://job_hunter_web:${password}@127.0.0.1:${Port}/job_hunter_web"
     python manage.py test @TestArgs
     $testExitCode = $LASTEXITCODE
 }

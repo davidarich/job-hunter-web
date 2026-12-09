@@ -7,7 +7,7 @@ import sys
 
 def main() -> None:
     """Run administrative tasks."""
-    _ = os.environ.setdefault("DJANGO_SETTINGS_MODULE", "app_tracker.settings")
+    _ = os.environ.setdefault("DJANGO_SETTINGS_MODULE", "job_hunter_web.settings")
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
