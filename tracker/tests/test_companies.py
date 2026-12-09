@@ -6,19 +6,18 @@ from django.urls import reverse
 
 from accounts.models import User
 
-from ..models import Company, Job
-from ..ownership import companies_for
+from ..models import Company, Contact, Job
+from ..ownership import active_companies
 
 
 class CompanyAddTests(TestCase):
     user: ClassVar[User]
-    other: ClassVar[User]
 
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        cls.other = User.objects.create_user("bob@example.com", "x")
+        # Staff: companies are shared and only staff can add or change them.
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
 
     @override
     def setUp(self) -> None:
@@ -45,12 +44,12 @@ class CompanyAddTests(TestCase):
         self.assertContains(self.client.get(reverse("tracker:companies")), add_link)
         self.assertNotContains(self.client.get(reverse("tracker:dashboard")), add_link)
 
-    def test_creates_a_company_owned_by_the_user(self):
+    def test_creates_a_company(self):
         page = self.post(
             name="  Acme  ", website="acme.example", is_staffing_agency="on"
         )
         self.assertIn("Added Acme.", page)
-        company = companies_for(self.user).get()
+        company = active_companies().get()
         self.assertEqual(company.name, "Acme")
         self.assertEqual(company.website, "https://acme.example")
         self.assertTrue(company.is_staffing_agency)
@@ -61,7 +60,7 @@ class CompanyAddTests(TestCase):
 
     def test_website_and_agency_are_optional(self):
         _ = self.post()
-        company = companies_for(self.user).get()
+        company = active_companies().get()
         self.assertEqual(company.website, "")
         self.assertFalse(company.is_staffing_agency)
 
@@ -71,38 +70,35 @@ class CompanyAddTests(TestCase):
         self.assertFalse(Company.objects.exists())
 
     def test_rejects_a_duplicate_name_ignoring_case(self):
-        _ = Company.objects.create(user_owner=self.user, name="Acme")
+        _ = Company.objects.create(name="Acme")
         page = self.post(name="ACME")
-        self.assertIn("You already have a company with this name.", page)
-        self.assertEqual(companies_for(self.user).count(), 1)
+        self.assertIn("A company with this name already exists.", page)
+        self.assertEqual(active_companies().count(), 1)
 
     def test_duplicate_name_is_reported_alongside_other_errors(self):
-        _ = Company.objects.create(user_owner=self.user, name="Acme")
+        _ = Company.objects.create(name="Acme")
         page = self.post(name="acme", website="not a url")
-        self.assertIn("You already have a company with this name.", page)
+        self.assertIn("A company with this name already exists.", page)
         self.assertIn("Enter a valid URL.", page)
-
-    def test_another_users_company_name_is_fine(self):
-        _ = Company.objects.create(user_owner=self.other, name="Acme")
-        _ = self.post(name="Acme")
-        self.assertEqual(companies_for(self.user).count(), 1)
 
     def test_rejects_an_invalid_website(self):
         page = self.post(website="not a url")
         self.assertIn("Enter a valid URL.", page)
         self.assertFalse(Company.objects.exists())
 
-    def test_owner_cannot_be_set_from_the_form(self):
-        _ = self.post(name="Sneaky", user_owner=str(self.other.id))
-        self.assertEqual(Company.objects.get(name="Sneaky").user_owner, self.user)
-
-    def test_new_company_appears_in_the_jobs_page_company_filter(self):
+    def test_the_jobs_page_company_filter_lists_companies_with_the_users_jobs(self):
         _ = self.post(name="Acme")
-        _ = Company.objects.create(user_owner=self.other, name="Globex")
+        globex = Company.objects.create(name="Globex")
+        _ = Job.objects.create(user_owner=self.user, company=globex, title="E")
+        _ = Job.objects.create(
+            user_owner=User.objects.create_user("bob@example.com", "x"),
+            company=Company.objects.get(name="Acme"),
+            title="E",
+        )
         response = self.client.get(reverse("tracker:jobs"))
         # The context is untyped; "companies" is the company filter's options.
         companies = cast(Sequence[Company], response.context["companies"])
-        self.assertEqual([company.name for company in companies], ["Acme"])
+        self.assertEqual([company.name for company in companies], ["Globex"])
 
 
 class CompaniesPageTests(TestCase):
@@ -111,17 +107,12 @@ class CompaniesPageTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        other = User.objects.create_user("bob@example.com", "x")
-        acme = Company.objects.create(
-            user_owner=cls.user, name="Acme", website="https://acme.example"
-        )
-        _ = Company.objects.create(
-            user_owner=cls.user, name="Talentbridge", is_staffing_agency=True
-        )
-        _ = Company.objects.create(user_owner=other, name="Globex")
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
+        acme = Company.objects.create(name="Acme", website="https://acme.example")
+        _ = Company.objects.create(name="Talentbridge", is_staffing_agency=True)
+        _ = Company.objects.create(name="Globex")
         for title in ("Backend Engineer", "Data Engineer"):
-            _ = Job.objects.create(company=acme, title=title)
+            _ = Job.objects.create(user_owner=cls.user, company=acme, title=title)
 
     @override
     def setUp(self) -> None:
@@ -134,12 +125,13 @@ class CompaniesPageTests(TestCase):
             self.client.get(url), f"{reverse('tracker:login')}?next={url}"
         )
 
-    def test_lists_only_the_users_companies_in_name_order(self):
+    def test_lists_the_shared_companies_in_name_order(self):
         response = self.client.get(reverse("tracker:companies"))
         companies = cast(Sequence[Company], response.context["companies"])
-        self.assertEqual([c.name for c in companies], ["Acme", "Talentbridge"])
-        self.assertNotContains(response, "Globex")
-        self.assertContains(response, "2 companies")
+        self.assertEqual(
+            [c.name for c in companies], ["Acme", "Globex", "Talentbridge"]
+        )
+        self.assertContains(response, "3 companies")
 
     def test_shows_website_type_and_job_count(self):
         page = self.client.get(reverse("tracker:companies")).content.decode()
@@ -150,7 +142,7 @@ class CompaniesPageTests(TestCase):
         self.assertRegex(page, r'tabular-nums">2</td>')
 
     def test_empty_state(self):
-        _ = Company.objects.filter(user_owner=self.user).delete()
+        _ = Company.objects.all().delete()
         response = self.client.get(reverse("tracker:companies"))
         self.assertContains(response, "No companies yet")
         self.assertContains(response, "Add your first company")
@@ -181,13 +173,10 @@ class CompanyEditTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        other = User.objects.create_user("bob@example.com", "x")
-        cls.acme = Company.objects.create(
-            user_owner=cls.user, name="Acme", website="https://acme.example"
-        )
-        cls.globex = Company.objects.create(user_owner=cls.user, name="Globex")
-        cls.others = Company.objects.create(user_owner=other, name="Initech")
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
+        cls.acme = Company.objects.create(name="Acme", website="https://acme.example")
+        cls.globex = Company.objects.create(name="Globex")
+        cls.others = Company.objects.create(name="Initech")
 
     @override
     def setUp(self) -> None:
@@ -242,14 +231,15 @@ class CompanyEditTests(TestCase):
         self.acme.refresh_from_db()
         self.assertEqual(self.acme.name, "ACME")
 
-    def test_rejects_the_name_of_another_of_your_companies(self):
+    def test_rejects_the_name_of_another_company(self):
         page = self.post(self.acme, name="globex")
-        self.assertIn("You already have a company with this name.", page)
+        self.assertIn("A company with this name already exists.", page)
         self.assertIn("Edit Acme", page)  # heading keeps the saved name
         self.acme.refresh_from_db()
         self.assertEqual(self.acme.name, "Acme")
 
-    def test_another_users_company_is_a_404(self):
+    def test_a_deleted_company_is_a_404(self):
+        _ = Company.objects.filter(id=self.others.id).update(is_deleted=True)
         self.assertEqual(self.client.get(self.edit_url(self.others)).status_code, 404)
         response = self.client.post(self.edit_url(self.others), {"name": "Hacked"})
         self.assertEqual(response.status_code, 404)
@@ -268,13 +258,9 @@ class CompaniesPagingTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        other = User.objects.create_user("bob@example.com", "x")
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
         _ = Company.objects.bulk_create(
-            Company(user_owner=cls.user, name=f"Company {n:03}") for n in range(105)
-        )
-        _ = Company.objects.bulk_create(
-            Company(user_owner=other, name=f"Other {n:03}") for n in range(30)
+            Company(name=f"Company {n:03}") for n in range(105)
         )
 
     @override
@@ -312,9 +298,7 @@ class CompaniesPagingTests(TestCase):
         self.assertContains(response, 'id="companies"')
 
     def test_paging_footer_shows_even_for_a_short_list(self):
-        _ = Company.objects.filter(
-            user_owner=self.user, name__gte="Company 010"
-        ).delete()
+        _ = Company.objects.filter(name__gte="Company 010").delete()
         response = self.client.get(reverse("tracker:companies"))
         self.assertContains(response, "10 companies")
         self.assertContains(response, "Showing 1–10 of 10")
@@ -330,7 +314,7 @@ class CompanyMissionStatementTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
 
     @override
     def setUp(self) -> None:
@@ -342,18 +326,14 @@ class CompanyMissionStatementTests(TestCase):
             reverse("tracker:company_add"),
             {"name": "Acme", "mission_statement": mission},
         )
-        self.assertEqual(
-            companies_for(self.user).get().mission_statement, mission.strip()
-        )
+        self.assertEqual(active_companies().get().mission_statement, mission.strip())
 
     def test_mission_statement_is_optional(self):
         _ = self.client.post(reverse("tracker:company_add"), {"name": "Acme"})
-        self.assertEqual(companies_for(self.user).get().mission_statement, "")
+        self.assertEqual(active_companies().get().mission_statement, "")
 
     def test_edit_form_shows_and_updates_the_mission_statement(self):
-        company = Company.objects.create(
-            user_owner=self.user, name="Acme", mission_statement="Old mission."
-        )
+        company = Company.objects.create(name="Acme", mission_statement="Old mission.")
         url = reverse("tracker:company_edit", args=[company.id])
         response = self.client.get(url)
         self.assertContains(response, "Mission statement")
@@ -363,9 +343,7 @@ class CompanyMissionStatementTests(TestCase):
         self.assertEqual(company.mission_statement, "New mission.")
 
     def test_mission_statement_can_be_cleared(self):
-        company = Company.objects.create(
-            user_owner=self.user, name="Acme", mission_statement="Old mission."
-        )
+        company = Company.objects.create(name="Acme", mission_statement="Old mission.")
         url = reverse("tracker:company_edit", args=[company.id])
         _ = self.client.post(url, {"name": "Acme", "mission_statement": ""})
         company.refresh_from_db()
@@ -378,15 +356,13 @@ class CompanySearchTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        other = User.objects.create_user("bob@example.com", "x")
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
         for name, website in [
             ("Acme Robotics", "https://acme.example"),
             ("Globex", "https://globex-corp.example"),
             ("Initech", ""),
         ]:
-            _ = Company.objects.create(user_owner=cls.user, name=name, website=website)
-        _ = Company.objects.create(user_owner=other, name="Acme Elsewhere")
+            _ = Company.objects.create(name=name, website=website)
 
     @override
     def setUp(self) -> None:
@@ -399,9 +375,7 @@ class CompanySearchTests(TestCase):
 
     def test_matches_names_ignoring_case(self):
         names, page = self.search(q="acme")
-        self.assertEqual(
-            names, ["Acme Robotics"]
-        )  # not another user's "Acme Elsewhere"
+        self.assertEqual(names, ["Acme Robotics"])
         self.assertIn("1 of 3 companies", page)
         self.assertIn('value="acme"', page)
 
@@ -424,9 +398,7 @@ class CompanySearchTests(TestCase):
         self.assertIn("3 companies", page)
 
     def test_page_links_keep_the_search_and_searching_resets_the_page(self):
-        _ = Company.objects.bulk_create(
-            Company(user_owner=self.user, name=f"Acme {n:02}") for n in range(30)
-        )
+        _ = Company.objects.bulk_create(Company(name=f"Acme {n:02}") for n in range(30))
         names, page = self.search(q="acme", page="2")
         self.assertEqual(len(names), 6)  # 31 matches: 25 on page 1, 6 on page 2
         self.assertIn('href="?q=acme&amp;page=1#companies"', page)
@@ -437,3 +409,88 @@ class CompanySearchTests(TestCase):
         _, page = self.search(q='<script>alert("x")</script>')
         self.assertNotIn("<script>alert", page)
         self.assertIn("&lt;script&gt;", page)
+
+
+class CompanyStaffOnlyTests(TestCase):
+    """Companies are shared: everyone reads them, only staff change them."""
+
+    ada: ClassVar[User]
+    bob: ClassVar[User]
+    staff: ClassVar[User]
+    acme: ClassVar[Company]
+
+    @classmethod
+    @override
+    def setUpTestData(cls) -> None:
+        cls.ada = User.objects.create_user("ada@example.com", "x")
+        cls.bob = User.objects.create_user("bob@example.com", "x")
+        cls.staff = User.objects.create_user("staff@example.com", "x", is_staff=True)
+        cls.acme = Company.objects.create(name="Acme")
+        _ = Job.objects.create(user_owner=cls.ada, company=cls.acme, title="Ada's")
+        _ = Job.objects.create(user_owner=cls.ada, company=cls.acme, title="Ada's 2")
+        _ = Job.objects.create(user_owner=cls.bob, company=cls.acme, title="Bob's")
+        _ = Contact.objects.create(user_owner=cls.ada, company=cls.acme, name="Ada C")
+        _ = Contact.objects.create(user_owner=cls.bob, company=cls.acme, name="Bob C")
+
+    def test_everyone_sees_the_same_companies(self):
+        for user in (self.ada, self.bob, self.staff):
+            self.client.force_login(user)
+            response = self.client.get(reverse("tracker:companies"))
+            self.assertContains(response, "Acme")
+            detail = reverse("tracker:company_detail", args=[self.acme.id])
+            self.assertEqual(self.client.get(detail).status_code, 200)
+
+    def test_job_counts_are_the_users_own(self):
+        self.client.force_login(self.ada)
+        page = self.client.get(reverse("tracker:companies")).content.decode()
+        self.assertRegex(page, r'tabular-nums">2</td>')
+        self.client.force_login(self.bob)
+        page = self.client.get(reverse("tracker:companies")).content.decode()
+        self.assertRegex(page, r'tabular-nums">1</td>')
+
+    def test_the_detail_page_shows_only_the_users_jobs_and_contacts(self):
+        self.client.force_login(self.bob)
+        page = self.client.get(
+            reverse("tracker:company_detail", args=[self.acme.id])
+        ).content.decode()
+        self.assertIn("Bob&#x27;s", page.replace("Bob's", "Bob&#x27;s"))
+        self.assertIn("Bob C", page)
+        self.assertNotIn("Ada", page)
+
+    def test_non_staff_cannot_add_edit_or_delete(self):
+        self.client.force_login(self.ada)
+        add, edit, delete = (
+            reverse("tracker:company_add"),
+            reverse("tracker:company_edit", args=[self.acme.id]),
+            reverse("tracker:company_delete", args=[self.acme.id]),
+        )
+        self.assertEqual(self.client.get(add).status_code, 403)
+        self.assertEqual(self.client.post(add, {"name": "New"}).status_code, 403)
+        self.assertEqual(self.client.get(edit).status_code, 403)
+        self.assertEqual(self.client.post(edit, {"name": "New"}).status_code, 403)
+        self.assertEqual(self.client.post(delete).status_code, 403)
+        self.acme.refresh_from_db()
+        self.assertEqual(self.acme.name, "Acme")
+        self.assertFalse(self.acme.is_deleted)
+        self.assertEqual(Company.objects.count(), 1)
+
+    def test_non_staff_do_not_see_company_buttons(self):
+        self.client.force_login(self.ada)
+        self.assertNotContains(
+            self.client.get(reverse("tracker:companies")),
+            reverse("tracker:company_add"),
+        )
+        detail = reverse("tracker:company_detail", args=[self.acme.id])
+        self.assertNotContains(
+            self.client.get(detail),
+            reverse("tracker:company_edit", args=[self.acme.id]),
+        )
+        self.client.force_login(self.staff)
+        self.assertContains(
+            self.client.get(reverse("tracker:companies")),
+            reverse("tracker:company_add"),
+        )
+        self.assertContains(
+            self.client.get(detail),
+            reverse("tracker:company_edit", args=[self.acme.id]),
+        )

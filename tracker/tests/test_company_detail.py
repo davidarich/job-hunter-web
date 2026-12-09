@@ -19,7 +19,6 @@ class CompanyDetailTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.acme = Company.objects.create(
-            user_owner=owner(),
             name="Acme",
             website="https://acme.example",
             mission_statement="Make everything.",
@@ -48,7 +47,9 @@ class CompanyDetailTests(TestCase):
         self.assertIn(f'href="{self.url()}"', page)
         self.assertNotIn(reverse("tracker:company_edit", args=[self.acme.id]), page)
 
-    def test_shows_the_details_and_an_edit_button(self):
+    def test_shows_the_details_and_an_edit_button_to_staff(self):
+        staff = User.objects.create_user("staff@example.com", "x", is_staff=True)
+        self.client.force_login(staff)
         page = self.page()
         self.assertIn("<h1", page)
         self.assertIn("Acme", page)
@@ -64,7 +65,7 @@ class CompanyDetailTests(TestCase):
         self.assertIn('ring-white/6">', page)  # Companies nav stays active
 
     def test_missing_details_have_fallbacks(self):
-        bare = Company.objects.create(user_owner=owner(), name="Bare")
+        bare = Company.objects.create(name="Bare")
         page = self.client.get(self.url(bare)).content.decode()
         self.assertIn("Not listed", page)
         self.assertIn("Not added yet.", page)
@@ -90,25 +91,24 @@ class CompanyDetailTests(TestCase):
         self.assertNotIn("Gone", page)
         self.assertNotIn("Elsewhere", page)
 
-    def test_other_users_and_deleted_companies_are_404(self):
-        theirs = Company.objects.create(
-            user_owner=User.objects.create_user("bob@example.com", "x"), name="Bob Co"
-        )
-        self.assertEqual(self.client.get(self.url(theirs)).status_code, 404)
+    def test_deleted_companies_are_404(self):
         _ = Company.objects.filter(id=self.acme.id).update(is_deleted=True)
         self.assertEqual(self.client.get(self.url()).status_code, 404)
 
     def test_contacts_section_is_above_jobs(self):
         _ = Contact.objects.create(
+            user_owner=owner(),
             company=self.acme,
             name="Zoe Recruiter",
             email="zoe@acme.example",
             phone_number="+1 512-555-0100",
             linkedin_url="https://example.com/in/zoe",
         )
-        _ = Contact.objects.create(company=self.acme, name="Adam Bare")
-        globex = Company.objects.create(user_owner=owner(), name="Globex")
-        _ = Contact.objects.create(company=globex, name="Not Here")
+        _ = Contact.objects.create(
+            user_owner=owner(), company=self.acme, name="Adam Bare"
+        )
+        globex = Company.objects.create(name="Globex")
+        _ = Contact.objects.create(user_owner=owner(), company=globex, name="Not Here")
         page = self.page()
         self.assertLess(
             page.index('id="contacts-title"'), page.index('id="company-jobs-title"')

@@ -29,10 +29,8 @@ def owner() -> User:
 
 
 def make_job() -> Job:
-    company = Company.objects.create(
-        user_owner=owner(), name=f"Company {Company.objects.count()}"
-    )
-    return Job.objects.create(company=company, title="Engineer")
+    company = Company.objects.create(name=f"Company {Company.objects.count()}")
+    return Job.objects.create(user_owner=owner(), company=company, title="Engineer")
 
 
 def make_application(created: datetime, status: str = Status.APPLIED) -> Application:
@@ -57,7 +55,8 @@ def make_job_with_status(
 ) -> Job:
     """A job whose latest application (if any) has `status` and was last updated at `updated`."""
     job = Job.objects.create(
-        company=Company.objects.get_or_create(user_owner=owner(), name=company)[0],
+        user_owner=owner(),
+        company=Company.objects.get_or_create(name=company)[0],
         title=title,
     )
     _ = Job.objects.filter(id=job.id).update(date_added=updated)

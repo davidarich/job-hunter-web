@@ -29,8 +29,8 @@ def get_job_detail(request: HttpRequest, job_id: uuid.UUID) -> JobOut:
 
 @router.post("", response={201: JobOut, **ERRORS})
 def create_job(request: HttpRequest, payload: JobIn) -> tuple[int, JobOut]:
-    """Add a job at one of your companies, or at a company named by
-    `company_name` (created if you don't have it yet)."""
+    """Add a job at a company, given by `company` (its ID) or `company_name`
+    (an existing company; only staff can add companies)."""
     return 201, jobs.create_job(api_user(request), payload, CreationSource.API)
 
 
@@ -38,4 +38,4 @@ def create_job(request: HttpRequest, payload: JobIn) -> tuple[int, JobOut]:
 def update_job(request: HttpRequest, job_id: uuid.UUID, payload: JobPatch) -> JobOut:
     """Change one of your jobs; only the fields sent are changed. `skills`
     replaces the job's skills; a new `status` is added to its history."""
-    return jobs.update_job(api_user(request), job_id, payload, CreationSource.API)
+    return jobs.update_job(api_user(request), job_id, payload)

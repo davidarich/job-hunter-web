@@ -30,7 +30,7 @@ class OAuthFlowTests(McpTestCase):
 
     def test_connect_use_refresh_and_disconnect(self):
         user = User.objects.create_user("agent-user@example.com", "x")
-        _ = Company.objects.create(user_owner=user, name="Acme")
+        _ = Company.objects.create(name="Acme")
 
         # 1. The client finds where to log in.
         resource = cast(

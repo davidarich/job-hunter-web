@@ -6,7 +6,6 @@ from typing import cast
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import Http404
-from ninja.errors import HttpError
 
 from accounts.models import User
 from tracker.forms import SkillForm
@@ -23,14 +22,9 @@ from ..schemas import (
     SkillOut,
     SkillPatch,
 )
+from .permissions import require_staff
 
 STAFF_ONLY = "Only staff can add or change skills."
-
-
-def require_staff(user: User) -> None:
-    """Refuse (403) a change by anyone but staff."""
-    if not user.is_staff:
-        raise HttpError(403, STAFF_ONLY)
 
 
 def skill_out(skill: Skill) -> SkillOut:
@@ -72,7 +66,7 @@ def skill_detail(skill_id: uuid.UUID) -> SkillOut:
 
 def create_skill(user: User, payload: SkillIn, source: CreationSource) -> SkillOut:
     """Add a skill (staff only). Names are unique, ignoring case."""
-    require_staff(user)
+    require_staff(user, STAFF_ONLY)
     skill = save_skill(
         {"name": payload.name, "description": payload.description},
         Skill(creation_source=source),
@@ -82,7 +76,7 @@ def create_skill(user: User, payload: SkillIn, source: CreationSource) -> SkillO
 
 def update_skill(user: User, skill_id: uuid.UUID, payload: SkillPatch) -> SkillOut:
     """Change a skill (staff only); only the fields sent are changed."""
-    require_staff(user)
+    require_staff(user, STAFF_ONLY)
     skill = get_skill(skill_id)
     values = {"name": payload.name, "description": payload.description}
     data = {"name": skill.name, "description": skill.description} | {

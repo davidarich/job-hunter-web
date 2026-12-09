@@ -7,17 +7,19 @@
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
     <h1 class="text-2xl font-semibold tracking-tight">Companies</h1>
-    <p class="mt-1 text-sm text-ink-muted">Companies you're applying to and recruiters you're working with.</p>
+    <p class="mt-1 text-sm text-ink-muted">The companies jobs can be at, shared by everyone. Job counts are your own jobs.</p>
   </div>
-  <a href="{% url 'tracker:company_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-    {% include "partials/icon.html" with name="plus" %}
-    Add company
-  </a>
+  {% if user.is_staff %}
+    <a href="{% url 'tracker:company_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      {% include "partials/icon.html" with name="plus" %}
+      Add company
+    </a>
+  {% endif %}
 </div>
 
 <section id="companies" class="mt-6 scroll-mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="companies-title">
   <div class="flex items-baseline justify-between gap-2">
-    <h2 id="companies-title" class="text-base font-semibold text-ink">Your companies</h2>
+    <h2 id="companies-title" class="text-base font-semibold text-ink">Companies</h2>
     {% if total_companies %}
       <p class="text-xs text-ink-faint" aria-live="polite">
         {% if query %}{{ page.paginator.count }} of {% endif %}{{ total_companies }} compan{{ total_companies|pluralize:"y,ies" }}
@@ -31,11 +33,13 @@
         {% include "partials/icon.html" with name="building" class="size-5" %}
       </span>
       <p class="mt-4 text-sm font-medium text-ink">No companies yet</p>
-      <p class="mt-1 text-xs text-ink-faint">Add the companies you're applying to, so you can track their jobs.</p>
-      <a href="{% url 'tracker:company_add' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      <p class="mt-1 text-xs text-ink-faint">{% if user.is_staff %}Add the companies people apply to, so they can track their jobs.{% else %}Companies are added by staff. Ask a staff member to add the one you need.{% endif %}</p>
+      {% if user.is_staff %}
+        <a href="{% url 'tracker:company_add' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
         {% include "partials/icon.html" with name="plus" %}
         Add your first company
       </a>
+      {% endif %}
     </div>
   {% else %}
     <form method="get" action="{% url 'tracker:companies' %}#companies" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search companies">

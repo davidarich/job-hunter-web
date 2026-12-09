@@ -8,8 +8,6 @@ from django.core.files.uploadedfile import UploadedFile
 from django.db.models.functions import Lower
 from django.http import QueryDict
 
-from accounts.models import User
-
 from .models import (
     Certification,
     Company,
@@ -20,7 +18,7 @@ from .models import (
     Skill,
     WorkExperience,
 )
-from .ownership import active_skills, companies_for
+from .ownership import active_companies, active_skills
 from .posting_urls import clean_posting_url
 
 
@@ -36,7 +34,7 @@ class PostingURLField(forms.URLField):
 
 @final
 class CompanyForm(forms.ModelForm):
-    """A company the user tracks. The owner is set by the view, never the form."""
+    """A shared company (staff only)."""
 
     @final
     class Meta:
@@ -63,30 +61,18 @@ class CompanyForm(forms.ModelForm):
             "mission_statement": forms.Textarea(attrs={"rows": 6, "class": "resize-y"}),
         }
 
-
-def save_company_form(form: CompanyForm, user: User) -> bool:
-    """Validate and save a bound company form; return whether it was saved.
-
-    Duplicate names are checked here because the owner isn't a form field, so
-    the model form's validation skips the per-user unique name constraint. The
-    check runs whenever the name itself is valid, so all errors show at once,
-    and ignores the company being edited.
-    """
-    is_valid = form.is_valid()
-    name = cast(str, form.cleaned_data.get("name", ""))
-    company = cast(Company, form.instance)
-    duplicates = companies_for(user).filter(name__iexact=name).exclude(id=company.id)
-    if name and duplicates.exists():
-        form.add_error("name", "You already have a company with this name.")
-        is_valid = False
-    if is_valid:
-        form.save()
-    return is_valid
+    def clean_name(self) -> str:
+        """Company names are unique ignoring case (excluding the company being edited)."""
+        name = cast(str, self.cleaned_data["name"]).strip()
+        company = cast(Company, self.instance)
+        if active_companies().filter(name__iexact=name).exclude(id=company.id).exists():
+            raise ValidationError("A company with this name already exists.")
+        return name
 
 
 @final
 class ContactForm(forms.ModelForm):
-    """A contact at one of the user's companies; the company is set by the view."""
+    """A contact at a company; the company and owner are set by the view."""
 
     @final
     class Meta:
@@ -108,7 +94,7 @@ class ContactForm(forms.ModelForm):
 
 @final
 class JobForm(forms.ModelForm):
-    """A job at one of the user's companies; make it with make_job_form()."""
+    """A job at a company; make it with make_job_form()."""
 
     @final
     class Meta:
@@ -159,15 +145,13 @@ class JobForm(forms.ModelForm):
         }
 
 
-def make_job_form(
-    data: QueryDict | None, user: User, job: Job | None = None
-) -> JobForm:
+def make_job_form(data: QueryDict | None, job: Job | None = None) -> JobForm:
     """A job form (for a new job, or editing `job`) whose company choices are
-    only `user`'s own companies, so a job can never be attached to someone
-    else's company."""
+    the active shared companies. The owner isn't a form field: callers set
+    `user_owner` on new jobs."""
     form = JobForm(data, instance=job)
     company = cast(forms.ModelChoiceField, form.fields["company"])
-    company.queryset = companies_for(user).order_by("name")
+    company.queryset = active_companies().order_by("name")
     company.empty_label = "Choose a company"
     skills = cast(forms.ModelMultipleChoiceField, form.fields["skills"])
     skills.queryset = active_skills().order_by(Lower("name"))  # ignoring case

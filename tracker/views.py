@@ -19,13 +19,7 @@ from accounts.http import request_user, require_staff
 from accounts.models import User
 
 from .charts import build_status_chart, status_counts
-from .forms import (
-    CompanyForm,
-    ContactForm,
-    SkillForm,
-    make_job_form,
-    save_company_form,
-)
+from .forms import CompanyForm, ContactForm, SkillForm, make_job_form
 from .jobs import (
     FINISHED_STATUSES,
     STATUS_ALL,
@@ -50,10 +44,10 @@ from .models import (
     Skill,
 )
 from .ownership import (
+    active_companies,
     active_skills,
-    companies_for,
     contacts_for,
-    deleted_companies_for,
+    deleted_companies,
     deleted_jobs_for,
     deleted_skills,
     files_for,
@@ -148,10 +142,11 @@ def job_status(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 @login_required
 def job_add(request: HttpRequest) -> HttpResponse:
-    """Let the user add a job at one of their companies."""
+    """Let the user add a job at one of the shared companies."""
     user = request_user(request)
-    form = make_job_form(request.POST or None, user)
+    form = make_job_form(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        cast(Job, form.instance).user_owner = user
         job = cast(Job, form.save())
         messages.success(request, f"Added {job.title} at {job.company.name}.")
         return redirect("tracker:jobs")
@@ -160,7 +155,7 @@ def job_add(request: HttpRequest) -> HttpResponse:
         "tracker/job_form.html",
         {
             "form": form,
-            "has_companies": companies_for(user).exists(),
+            "has_companies": active_companies().exists(),
             "heading": "Add job",
             "submit_label": "Add job",
             "action": reverse("tracker:job_add"),
@@ -196,7 +191,7 @@ def job_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     user = request_user(request)
     job = get_object_or_404(jobs_for(user).select_related("company"), pk=pk)
     original_title = job.title
-    form = make_job_form(request.POST or None, user, job)
+    form = make_job_form(request.POST or None, job)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, f"Saved {job.title} at {job.company.name}.")
@@ -242,14 +237,14 @@ def download_file(request: HttpRequest, name: str) -> FileResponse:
 
 @login_required
 def companies(request: HttpRequest) -> HttpResponse:
-    """The user's companies, with how many jobs each has.
+    """The shared companies, with how many of the user's jobs each has.
 
     The q parameter searches company names and websites, ignoring case.
     """
     user = request_user(request)
     query = request.GET.get("q", "").strip()[:200]
-    company_list = companies_for(user).annotate(
-        job_count=Count("jobs", filter=Q(jobs__is_deleted=False))
+    company_list = active_companies().annotate(
+        job_count=Count("jobs", filter=Q(jobs__is_deleted=False, jobs__user_owner=user))
     )
     if query:
         company_list = company_list.filter(
@@ -266,7 +261,7 @@ def companies(request: HttpRequest) -> HttpResponse:
         {
             "companies": page,
             "query": query,
-            "total_companies": companies_for(user).count(),
+            "total_companies": active_companies().count(),
             **paging_context(page, per_page, anchor="companies"),
         },
     )
@@ -274,11 +269,11 @@ def companies(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def company_add(request: HttpRequest) -> HttpResponse:
-    """Let the user add a company of their own."""
-    user = request_user(request)
-    form = CompanyForm(request.POST or None, instance=Company(user_owner=user))
-    if request.method == "POST" and save_company_form(form, user):
-        company = cast(Company, form.instance)
+    """Add a shared company (staff only)."""
+    _ = require_staff(request)
+    form = CompanyForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        company = cast(Company, form.save())
         messages.success(request, f"Added {company.name}.")
         return redirect("tracker:companies")
     return render(
@@ -295,10 +290,9 @@ def company_add(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def company_detail(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """One of the user's companies, with its contacts and all its jobs; anyone
-    else's is a 404."""
+    """A shared company, with the user's own contacts and jobs there."""
     user = request_user(request)
-    company = get_object_or_404(companies_for(user), pk=pk)
+    company = get_object_or_404(active_companies(), pk=pk)
     company_jobs = job_list(user, JobFilters(status=STATUS_ALL, company=company.id))
     return render(
         request,
@@ -320,10 +314,12 @@ def contact_form_page(
     request: HttpRequest, company: Company, contact: Contact | None
 ) -> HttpResponse:
     """Add a contact to `company` (contact is None) or edit `contact`."""
+    user = request_user(request)
     form = ContactForm(request.POST or None, instance=contact)
     if request.method == "POST" and form.is_valid():
         saved = cast(Contact, form.save(commit=False))
         saved.company = company
+        saved.user_owner = user
         saved.save()
         messages.success(request, f"Saved {saved.name}.")
         return redirect(contacts_url(company))
@@ -351,14 +347,14 @@ def contact_form_page(
 
 @login_required
 def contact_add(request: HttpRequest, company_pk: uuid.UUID) -> HttpResponse:
-    """Add a contact to one of the user's companies; anyone else's is a 404."""
-    company = get_object_or_404(companies_for(request_user(request)), pk=company_pk)
+    """Add a contact (the user's own) to a company."""
+    company = get_object_or_404(active_companies(), pk=company_pk)
     return contact_form_page(request, company, None)
 
 
 @login_required
 def contact_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """Edit a contact at one of the user's companies; anyone else's is a 404."""
+    """Edit one of the user's contacts; anyone else's is a 404."""
     user = request_user(request)
     contact = get_object_or_404(contacts_for(user).select_related("company"), pk=pk)
     return contact_form_page(request, contact.company, contact)
@@ -378,12 +374,13 @@ def contact_delete(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 @login_required
 def company_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """Let the user edit one of their companies; anyone else's is a 404."""
-    user = request_user(request)
-    company = get_object_or_404(companies_for(user), pk=pk)
+    """Edit a shared company (staff only)."""
+    _ = require_staff(request)
+    company = get_object_or_404(active_companies(), pk=pk)
     original_name = company.name
     form = CompanyForm(request.POST or None, instance=company)
-    if request.method == "POST" and save_company_form(form, user):
+    if request.method == "POST" and form.is_valid():
+        form.save()
         messages.success(request, f"Saved {company.name}.")
         return redirect("tracker:company_detail", pk=company.id)
     return render(
@@ -484,8 +481,9 @@ def skill_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 @login_required
 @require_POST
 def company_delete(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """Soft-delete one of the user's companies; anyone else's is a 404."""
-    company = get_object_or_404(companies_for(request_user(request)), pk=pk)
+    """Soft-delete a shared company (staff only)."""
+    _ = require_staff(request)
+    company = get_object_or_404(active_companies(), pk=pk)
     company.is_deleted, company.deleted_at = True, timezone.now()
     company.save(update_fields=["is_deleted", "deleted_at"])
     offer_undo(request, "company", company.id, company.name)
@@ -547,10 +545,11 @@ def undo_delete(request: HttpRequest) -> HttpResponse:
     error: str | None
     if resume_section is not None:
         error = restore_entry(user, resume_section, record_id)
-    elif kind == "company":
-        error = restore_company(user, record_id)
     elif kind == "job":
         error = restore_job(user, record_id)
+    elif kind == "company":
+        _ = require_staff(request)
+        error = restore_company(record_id)
     else:
         _ = require_staff(request)
         error = restore_skill(record_id)
@@ -564,13 +563,13 @@ def undo_delete(request: HttpRequest) -> HttpResponse:
     return redirect(UNDO_LISTS[kind])
 
 
-def restore_company(user: User, record_id: uuid.UUID) -> str | None:
-    """Undelete one of the user's companies; return why not, if it can't be."""
-    company = deleted_companies_for(user).filter(id=record_id).first()
+def restore_company(record_id: uuid.UUID) -> str | None:
+    """Undelete a shared company; return why not, if it can't be."""
+    company = deleted_companies().filter(id=record_id).first()
     if company is None:
         return "it's no longer deleted, or doesn't exist."
-    if companies_for(user).filter(name__iexact=company.name).exists():
-        return "you've since added a company with the same name."
+    if active_companies().filter(name__iexact=company.name).exists():
+        return "a company with the same name has since been added."
     company.is_deleted, company.deleted_at = False, None
     company.save(update_fields=["is_deleted", "deleted_at"])
     return None
@@ -598,8 +597,8 @@ def restore_skill(record_id: uuid.UUID) -> str | None:
     return None
 
 
-# Recently deleted: the user's soft-deleted companies, jobs and resume entries,
-# newest first, each with a Restore button.
+# Recently deleted: the user's soft-deleted jobs and resume entries, newest
+# first, each with a Restore button.
 
 RECENTLY_DELETED_LIMIT = 100
 
@@ -608,19 +607,12 @@ RECENTLY_DELETED_LIMIT = 100
 def recently_deleted(request: HttpRequest) -> HttpResponse:
     user = request_user(request)
     newest_first = (F("deleted_at").desc(nulls_last=True), F("id").asc())
-    companies = (
-        deleted_companies_for(user)
-        .annotate(job_count=Count("jobs", filter=Q(jobs__is_deleted=False)))
-        .order_by(*newest_first)
-    )
     jobs = deleted_jobs_for(user).select_related("company").order_by(*newest_first)
     resume_entries = deleted_entries(user)
     return render(
         request,
         "tracker/recently_deleted.html",
         {
-            "companies": companies[:RECENTLY_DELETED_LIMIT],
-            "company_count": companies.count(),
             "jobs": jobs[:RECENTLY_DELETED_LIMIT],
             "job_count": jobs.count(),
             "resume_entries": resume_entries[:RECENTLY_DELETED_LIMIT],
@@ -628,20 +620,6 @@ def recently_deleted(request: HttpRequest) -> HttpResponse:
             "limit": RECENTLY_DELETED_LIMIT,
         },
     )
-
-
-@login_required
-@require_POST
-def company_restore(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """Restore one of the user's deleted companies (with its jobs)."""
-    user = request_user(request)
-    company = get_object_or_404(deleted_companies_for(user), pk=pk)
-    error = restore_company(user, company.id)
-    if error:
-        messages.error(request, f"Couldn't restore {company.name}: {error}")
-    else:
-        messages.success(request, f"Restored {company.name}.")
-    return redirect("tracker:recently_deleted")
 
 
 @login_required
@@ -656,8 +634,8 @@ def job_restore(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     elif job.company.is_deleted:
         messages.success(
             request,
-            f"Restored {job.title}, but it stays hidden until you restore "
-            + f"its company, {job.company.name}.",
+            f"Restored {job.title}, but it stays hidden until its company, "
+            + f"{job.company.name}, is restored (by staff).",
         )
     else:
         messages.success(request, f"Restored {job.title}.")
@@ -666,8 +644,8 @@ def job_restore(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 # Admin Recently deleted: soft-deleted records of the shared, staff-managed
 # models (not owned by any user), one table per model, with Restore buttons.
-# Skills are the only such model so far; add a section here (and in the
-# template) for each new one.
+# Companies and skills so far; add a section here (and in the template) for
+# each new one.
 
 
 @login_required
@@ -675,16 +653,37 @@ def admin_recently_deleted(request: HttpRequest) -> HttpResponse:
     """Deleted shared records, newest first, by model (staff only)."""
     _ = require_staff(request)
     newest_first = (F("deleted_at").desc(nulls_last=True), F("id").asc())
+    companies = (
+        deleted_companies()
+        .annotate(job_count=Count("jobs", filter=Q(jobs__is_deleted=False)))
+        .order_by(*newest_first)
+    )
     skills = deleted_skills().order_by(*newest_first)
     return render(
         request,
         "tracker/admin_recently_deleted.html",
         {
+            "companies": companies[:RECENTLY_DELETED_LIMIT],
+            "company_count": companies.count(),
             "skills": skills[:RECENTLY_DELETED_LIMIT],
             "skill_count": skills.count(),
             "limit": RECENTLY_DELETED_LIMIT,
         },
     )
+
+
+@login_required
+@require_POST
+def company_restore(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
+    """Restore a deleted shared company, with its jobs (staff only)."""
+    _ = require_staff(request)
+    company = get_object_or_404(deleted_companies(), pk=pk)
+    error = restore_company(company.id)
+    if error:
+        messages.error(request, f"Couldn't restore {company.name}: {error}")
+    else:
+        messages.success(request, f"Restored {company.name}.")
+    return redirect("tracker:admin_recently_deleted")
 
 
 @login_required

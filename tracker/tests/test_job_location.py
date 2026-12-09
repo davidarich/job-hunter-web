@@ -16,15 +16,21 @@ from .helpers import (
 
 class JobLocationTests(TestCase):
     def test_location_joins_city_and_state(self):
-        company = Company.objects.create(user_owner=owner(), name="Acme")
+        company = Company.objects.create(name="Acme")
         self.assertEqual(
-            Job(company=company, location_city="Seattle", location_state="WA").location,
+            Job(
+                user_owner=owner(),
+                company=company,
+                location_city="Seattle",
+                location_state="WA",
+            ).location,
             "Seattle, WA",
         )
         self.assertEqual(
-            Job(company=company, location_state="Germany").location, "Germany"
+            Job(user_owner=owner(), company=company, location_state="Germany").location,
+            "Germany",
         )
-        self.assertEqual(Job(company=company).location, "")
+        self.assertEqual(Job(user_owner=owner(), company=company).location, "")
 
     @override_settings(DEBUG=True)
     def test_seed_data_uses_valid_workplace_types(self):
@@ -49,7 +55,8 @@ class JobLocationTests(TestCase):
         admin_user = User.objects.create_superuser("admin@example.com", "x")
         self.client.force_login(admin_user)
         _ = Job.objects.create(
-            company=Company.objects.create(user_owner=owner(), name="Acme"),
+            user_owner=owner(),
+            company=Company.objects.create(name="Acme"),
             title="Engineer",
             location_city="Austin",
             location_state="TX",

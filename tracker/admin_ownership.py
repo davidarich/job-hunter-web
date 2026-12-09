@@ -1,6 +1,7 @@
 """Admin base classes that respect record ownership (see tracker/ownership.py).
 
 Superusers see every user's records, with a "User owner" column and filter.
+Companies and skills are shared, so they have their own plain admin classes.
 Any other staff account sees, and can link to, only its own records: the admin
 is meant for superusers, and this keeps staff access granted by mistake from
 exposing other people's data.
@@ -18,26 +19,18 @@ from django.http import HttpRequest
 from accounts.http import request_user
 from accounts.models import User
 
-from .models import Application, Company, Job
-from .ownership import (
-    OWNER_PATHS,
-    applications_for,
-    companies_for,
-    jobs_for,
-)
+from .models import Application, Job
+from .ownership import OWNER_PATHS, applications_for, jobs_for
 
 # Queryset annotation holding the owner's email, for superusers' owner column.
 OWNER_EMAIL = "user_owner_email"
 
-# Every model a tracker foreign key points at, so get_field_queryset can limit
-# its choices to the user's own records.
-SCOPED_CHOICE_MODELS: frozenset[type[Model]] = frozenset(
-    {User, Company, Job, Application}
-)
+# Every owned model (or the user) a tracker foreign key points at, so
+# get_field_queryset can limit its choices to the user's own records. Shared
+# models (companies, skills) aren't listed: everyone may pick any of them.
+SCOPED_CHOICE_MODELS: frozenset[type[Model]] = frozenset({User, Job, Application})
 
-type ChoiceQuerySet = (
-    QuerySet[User] | QuerySet[Company] | QuerySet[Job] | QuerySet[Application]
-)
+type ChoiceQuerySet = QuerySet[User] | QuerySet[Job] | QuerySet[Application]
 
 
 class OwnershipMixin[M: Model](BaseModelAdmin[M]):
@@ -72,8 +65,6 @@ class OwnershipMixin[M: Model](BaseModelAdmin[M]):
         related = db_field.related_model
         if related is User:
             return User.objects.filter(id=user.id)
-        if related is Company:
-            return companies_for(user)
         if related is Job:
             return jobs_for(user)
         if related is Application:
@@ -103,7 +94,7 @@ class OwnedModelAdmin[M: Model](OwnershipMixin[M], admin.ModelAdmin[M]):
 
     @override
     def get_changeform_initial_data(self, request: HttpRequest) -> dict[str, str]:
-        """New companies and files are owned by whoever adds them, by default."""
+        """New jobs, contacts and files are owned by whoever adds them, by default."""
         initial = super().get_changeform_initial_data(request)
         if OWNER_PATHS[self.model] == "user_owner":
             _ = initial.setdefault("user_owner", str(request_user(request).id))

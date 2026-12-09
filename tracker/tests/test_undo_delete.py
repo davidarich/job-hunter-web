@@ -8,7 +8,7 @@ from django.urls import reverse
 from accounts.models import User
 
 from ..models import Company, Job, Skill
-from ..ownership import active_skills, companies_for, jobs_for
+from ..ownership import active_companies, active_skills, jobs_for
 
 
 class UndoDeleteTests(TestCase):
@@ -20,8 +20,10 @@ class UndoDeleteTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
-        cls.job = Job.objects.create(company=cls.acme, title="Backend Engineer")
+        cls.acme = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(
+            user_owner=cls.user, company=cls.acme, title="Backend Engineer"
+        )
 
     @override
     def setUp(self) -> None:
@@ -44,7 +46,7 @@ class UndoDeleteTests(TestCase):
         _ = self.client.post(reverse("tracker:company_delete", args=[self.acme.id]))
         page = self.undo()
         self.assertIn("Restored Acme.", page)
-        self.assertEqual([c.name for c in companies_for(self.user)], ["Acme"])
+        self.assertEqual([c.name for c in active_companies()], ["Acme"])
         self.assertEqual([j.title for j in jobs_for(self.user)], ["Backend Engineer"])
 
     def test_undo_restores_a_job_and_returns_to_the_jobs_page(self):
@@ -68,7 +70,9 @@ class UndoDeleteTests(TestCase):
         self.assertIn("There&#x27;s nothing to undo.", page)
 
     def test_only_the_latest_delete_can_be_undone(self):
-        other = Job.objects.create(company=self.acme, title="Data Engineer")
+        other = Job.objects.create(
+            user_owner=self.user, company=self.acme, title="Data Engineer"
+        )
         _ = self.client.post(reverse("tracker:job_delete", args=[self.job.id]))
         _ = self.client.post(reverse("tracker:job_delete", args=[other.id]))
         _ = self.undo()
@@ -81,7 +85,7 @@ class UndoDeleteTests(TestCase):
 
     def test_cannot_restore_over_a_company_with_the_same_name(self):
         _ = self.client.post(reverse("tracker:company_delete", args=[self.acme.id]))
-        _ = Company.objects.create(user_owner=self.user, name="ACME")
+        _ = Company.objects.create(name="ACME")
         page = self.undo()
         self.assertIn("Couldn&#x27;t restore Acme", page)
         self.acme.refresh_from_db()
@@ -121,7 +125,9 @@ class UndoDeleteTests(TestCase):
         self.assertTrue(self.job.is_deleted)
 
     def test_only_the_latest_deletes_message_offers_undo(self):
-        other = Job.objects.create(company=self.acme, title="Data Engineer")
+        other = Job.objects.create(
+            user_owner=self.user, company=self.acme, title="Data Engineer"
+        )
         _ = self.client.post(reverse("tracker:job_delete", args=[self.job.id]))
         response = self.client.post(
             reverse("tracker:job_delete", args=[other.id]), follow=True

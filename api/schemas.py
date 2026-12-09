@@ -105,7 +105,7 @@ class CompanyOut(CompanyRef):
     website: str
     mission_statement: str
     is_staffing_agency: bool
-    job_count: int  # the company's jobs (not deleted)
+    job_count: int  # the caller's jobs at the company (not deleted)
     date_added: datetime
     creation_source: CreationSourceValue
 
@@ -126,10 +126,12 @@ class CompanyPatch(Schema):
 
 # --- Jobs --------------------------------------------------------------------------
 
-COMPANY_HELP = "The ID of one of your companies. Give this or company_name."
+COMPANY_HELP = (
+    "The ID of a company (see the companies list). Give this or company_name."
+)
 COMPANY_NAME_HELP = (
-    "A company name, matched to one of your companies ignoring case; "
-    + "a new company is created if none matches. Give this or company."
+    "The name of an existing company, matched ignoring case. Unknown names "
+    + "are refused: only staff add companies. Give this or company."
 )
 SKILLS_HELP = (
     "Skill IDs or names (names are matched ignoring case). Unknown skills are "

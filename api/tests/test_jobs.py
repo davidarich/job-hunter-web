@@ -27,7 +27,7 @@ class JobApiTests(ApiTestCase):
     @override
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
+        cls.acme = Company.objects.create(name="Acme")
         cls.python = Skill.objects.create(name="Python")
         cls.go = Skill.objects.create(name="Go")
 
@@ -114,37 +114,40 @@ class JobApiTests(ApiTestCase):
         self.assertEqual(job["status"], "applied")
         self.assertEqual(self.history(job["id"]), ["applied"])
 
-    def test_company_name_reuses_your_company_ignoring_case(self):
+    def test_company_name_uses_the_existing_company_ignoring_case(self):
         job = self.ok(
             "POST", "jobs", {"company_name": " ACME ", "title": "E"}, status=201
         )
         self.assertEqual(job["company"], {"id": str(self.acme.id), "name": "Acme"})
         self.assertEqual(Company.objects.count(), 1)
 
-    def test_company_name_creates_a_company_when_you_have_none_by_that_name(self):
-        other = User.objects.create_user("bob@example.com", "x")
-        theirs = Company.objects.create(user_owner=other, name="Globex")
-        job = self.ok(
-            "POST", "jobs", {"company_name": "Globex", "title": "E"}, status=201
-        )
-        company = Company.objects.get(id=cast(Json, job["company"])["id"])
-        self.assertNotEqual(company, theirs)
-        self.assertEqual((company.name, company.user_owner), ("Globex", self.user))
-
-    def test_a_refused_job_does_not_leave_a_new_company_behind(self):
-        errors = self.errors(
-            "POST",
-            "jobs",
-            {"company_name": "Initech", "title": "E", "salary_min": 9, "salary_max": 1},
-        )
-        self.assertEqual(
-            errors,
-            {"non_field_errors": ["Minimum salary can't exceed maximum salary."]},
-        )
+    def test_an_unknown_company_name_is_refused_and_never_created(self):
+        for staff in (False, True):
+            _ = User.objects.filter(id=self.user.id).update(is_staff=staff)
+            self.assertEqual(
+                self.errors("POST", "jobs", {"company_name": "Initech", "title": "E"}),
+                {
+                    "company_name": [
+                        "Unknown company: Initech. Only staff can add companies."
+                    ]
+                },
+            )
         self.assertFalse(Company.objects.filter(name="Initech").exists())
+        self.assertFalse(Job.objects.filter(title="E").exists())
 
-    def test_the_company_must_be_given_once_and_be_yours(self):
-        no_company = ["Give company (one of your company IDs) or company_name."]
+    def test_a_deleted_company_cannot_be_named(self):
+        _ = Company.objects.create(name="Gone", is_deleted=True)
+        self.assertIn(
+            "company_name",
+            self.errors("POST", "jobs", {"company_name": "Gone", "title": "E"}),
+        )
+
+    def test_a_new_job_is_owned_by_the_user(self):
+        job = self.create()
+        self.assertEqual(Job.objects.get(id=job["id"]).user_owner, self.user)
+
+    def test_the_company_must_be_given_once_and_exist(self):
+        no_company = ["Give company (a company ID) or company_name."]
         self.assertEqual(
             self.errors("POST", "jobs", {"title": "E"}), {"company": no_company}
         )
@@ -160,11 +163,10 @@ class JobApiTests(ApiTestCase):
             ),
             {"company": ["Give company or company_name, not both."]},
         )
-        other = User.objects.create_user("bob@example.com", "x")
-        theirs = Company.objects.create(user_owner=other, name="Bob Co")
+        gone = Company.objects.create(name="Gone", is_deleted=True)
         self.assertEqual(
-            self.errors("POST", "jobs", {"title": "E", "company": str(theirs.id)}),
-            {"company": ["You have no company with this ID."]},
+            self.errors("POST", "jobs", {"title": "E", "company": str(gone.id)}),
+            {"company": ["There is no company with this ID."]},
         )
         self.assertIn(
             "company_name",
@@ -212,17 +214,20 @@ class JobApiTests(ApiTestCase):
         applied = self.create(title="Applied one", status="applied")
         closed = self.create(title="Closed one", status="closed")
         _ = self.create(title="Not applied")
-        globex = Company.objects.create(user_owner=self.user, name="Globex")
+        globex = Company.objects.create(name="Globex")
         _ = self.ok(
             "POST",
             "jobs",
             {"company": str(globex.id), "title": "At Globex"},
             status=201,
         )
-        _ = Job.objects.create(company=self.acme, title="Deleted", is_deleted=True)
+        _ = Job.objects.create(
+            user_owner=self.user, company=self.acme, title="Deleted", is_deleted=True
+        )
         other = User.objects.create_user("bob@example.com", "x")
         _ = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Bob Co"),
+            user_owner=other,
+            company=Company.objects.create(name="Bob Co"),
             title="Bob's",
         )
 
@@ -256,7 +261,8 @@ class JobApiTests(ApiTestCase):
     def test_other_users_jobs_are_not_found(self):
         other = User.objects.create_user("bob@example.com", "x")
         theirs = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Bob Co"),
+            user_owner=other,
+            company=Company.objects.create(name="Bob Co"),
             title="Bob's",
         )
         for method, body in (("GET", None), ("PATCH", {"title": "Mine"})):
@@ -305,7 +311,7 @@ class JobApiTests(ApiTestCase):
         )
         self.assertEqual(
             self.errors("PATCH", path, {"company": None}),
-            {"company": ["Give company (one of your company IDs) or company_name."]},
+            {"company": ["Give company (a company ID) or company_name."]},
         )
 
     def test_patch_status_adds_to_the_history(self):
@@ -329,8 +335,8 @@ class JobApiTests(ApiTestCase):
 
     def test_patch_can_move_a_job_to_another_company(self):
         job = self.create()
-        moved = self.ok("PATCH", f"jobs/{job['id']}", {"company_name": "Initech"})
-        initech = Company.objects.get(user_owner=self.user, name="Initech")
+        initech = Company.objects.create(name="Initech")
+        moved = self.ok("PATCH", f"jobs/{job['id']}", {"company_name": "initech"})
         self.assertEqual(moved["company"], {"id": str(initech.id), "name": "Initech"})
         moved = self.ok("PATCH", f"jobs/{job['id']}", {"company": str(self.acme.id)})
         self.assertEqual(cast(Json, moved["company"])["name"], "Acme")
@@ -341,10 +347,16 @@ class JobApiTests(ApiTestCase):
         _ = self.create(title="Other posting", posting_url=url + "1")
         _ = self.create(title="No link")
         other = User.objects.create_user("bob@example.com", "x")
-        bob_co = Company.objects.create(user_owner=other, name="Bob Co")
-        _ = Job.objects.create(company=bob_co, title="Bob's", posting_url=url)
+        bob_co = Company.objects.create(name="Bob Co")
         _ = Job.objects.create(
-            company=self.acme, title="Deleted", posting_url=url, is_deleted=True
+            user_owner=other, company=bob_co, title="Bob's", posting_url=url
+        )
+        _ = Job.objects.create(
+            user_owner=self.user,
+            company=self.acme,
+            title="Deleted",
+            posting_url=url,
+            is_deleted=True,
         )
 
         def titles(posting_url: str) -> list[str]:

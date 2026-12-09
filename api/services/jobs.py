@@ -10,7 +10,7 @@ from django.db.models.functions import Lower
 from django.http import Http404
 
 from accounts.models import User
-from tracker.forms import CompanyForm, make_job_form, save_company_form
+from tracker.forms import make_job_form
 from tracker.jobs import (
     STATUS_ALL,
     JobFilters,
@@ -19,7 +19,7 @@ from tracker.jobs import (
     set_job_status,
 )
 from tracker.models import Company, CreationSource, Job
-from tracker.ownership import active_skills, companies_for
+from tracker.ownership import active_companies, active_skills
 from tracker.posting_urls import posting_url_key
 
 from ..errors import FieldErrors, form_data, form_errors
@@ -39,7 +39,7 @@ from ..schemas import (
 
 type FormValues = dict[str, str | list[str]]
 
-NO_COMPANY = "Give company (one of your company IDs) or company_name."
+NO_COMPANY = "Give company (a company ID) or company_name."
 
 
 def with_skills(jobs: QuerySet[Job]) -> QuerySet[Job]:
@@ -109,32 +109,30 @@ def resolve_skills(entries: list[str]) -> list[str]:
     return found
 
 
-def resolve_company(
-    user: User,
-    company_id: uuid.UUID | None,
-    company_name: str | None,
-    source: CreationSource,
-) -> Company:
-    """The company a request names: one of `user`'s companies by ID, or by
-    name (ignoring case), creating it (marked with `source`) if they have
-    none by that name."""
+def resolve_company(company_id: uuid.UUID | None, company_name: str | None) -> Company:
+    """The company a request names, by ID or by name (ignoring case). Companies
+    are shared and added by staff only, so an unknown one is refused, never
+    created."""
     if company_id is not None and company_name is not None:
         raise FieldErrors({"company": ["Give company or company_name, not both."]})
+    companies = active_companies()
     if company_id is not None:
-        company = companies_for(user).filter(id=company_id).first()
+        company = companies.filter(id=company_id).first()
         if company is None:
-            raise FieldErrors({"company": ["You have no company with this ID."]})
+            raise FieldErrors({"company": ["There is no company with this ID."]})
         return company
     name = (company_name or "").strip()
     if not name:
         raise FieldErrors({"company": [NO_COMPANY]})
-    existing = companies_for(user).filter(name__iexact=name).first()
-    if existing is not None:
-        return existing
-    company = Company(user_owner=user, creation_source=source)
-    form = CompanyForm(form_data({"name": name}), instance=company)
-    if not save_company_form(form, user):
-        raise FieldErrors(form_errors(form, {"name": "company_name"}))
+    company = companies.filter(name__iexact=name).first()
+    if company is None:
+        raise FieldErrors(
+            {
+                "company_name": [
+                    f"Unknown company: {name}. Only staff can add companies."
+                ]
+            }
+        )
     return company
 
 
@@ -196,11 +194,13 @@ def save_job(
     job: Job | None = None,
     source: CreationSource | None = None,
 ) -> Job:
-    """Validate and save a job with the web app's form; a new job is marked
-    with `source`."""
-    form = make_job_form(form_data(data), user, job)
-    if job is None and source is not None:
-        cast(Job, form.instance).creation_source = source
+    """Validate and save a job with the web app's form; a new job is owned by
+    `user` and marked with `source`."""
+    form = make_job_form(form_data(data), job)
+    if job is None:
+        cast(Job, form.instance).user_owner = user
+        if source is not None:
+            cast(Job, form.instance).creation_source = source
     if not form.is_valid():
         raise FieldErrors(form_errors(form))
     return cast(Job, form.save())
@@ -222,11 +222,9 @@ def job_detail(user: User, job_id: uuid.UUID) -> JobOut:
 
 
 def create_job(user: User, payload: JobIn, source: CreationSource) -> JobOut:
-    """Add a job at one of `user`'s companies, or at a company named by
-    `company_name` (created if they don't have it yet)."""
-    # One transaction: if the job is refused, a company made for it is too.
+    """Add a job at a company, given by ID or by (existing) `company_name`."""
     with transaction.atomic():
-        company = resolve_company(user, payload.company, payload.company_name, source)
+        company = resolve_company(payload.company, payload.company_name)
         data: FormValues = {
             **job_values(payload),
             "company": str(company.id),
@@ -238,12 +236,10 @@ def create_job(user: User, payload: JobIn, source: CreationSource) -> JobOut:
     return job_detail(user, job.id)
 
 
-def update_job(
-    user: User, job_id: uuid.UUID, payload: JobPatch, source: CreationSource
-) -> JobOut:
+def update_job(user: User, job_id: uuid.UUID, payload: JobPatch) -> JobOut:
     """Change one of `user`'s jobs; only the fields sent are changed.
     `skills` replaces the job's skills; a new `status` is added to its
-    history. A company created by name is marked with `source`."""
+    history."""
     job = get_job(user, job_id)
     sent = payload.model_fields_set
     if "status" in sent and payload.status is None:
@@ -252,10 +248,8 @@ def update_job(
         data = current_values(job) | job_values(payload)
         if sent & {"company", "company_name"}:
             company = resolve_company(
-                user,
                 payload.company if "company" in sent else None,
                 payload.company_name if "company_name" in sent else None,
-                source,
             )
             data["company"] = str(company.id)
         if "skills" in sent:

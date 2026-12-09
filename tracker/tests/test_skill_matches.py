@@ -76,12 +76,10 @@ class SkillMatchTests(TestCase):
     def test_leaves_out_deleted_jobs_jobs_without_skills_and_no_match(self):
         deleted = self.job("Deleted", self.python)
         _ = Job.objects.filter(id=deleted.id).update(is_deleted=True)
-        gone_company = Company.objects.create(
-            user_owner=self.user, name="Gone", is_deleted=True
-        )
-        Job.objects.create(company=gone_company, title="Deleted company").skills.set(
-            [self.python]
-        )
+        gone_company = Company.objects.create(name="Gone", is_deleted=True)
+        Job.objects.create(
+            user_owner=self.user, company=gone_company, title="Deleted company"
+        ).skills.set([self.python])
         _ = self.job("No skills")
         _ = self.job("No match", self.rust)
         self.assertEqual(self.matches(), [])
@@ -107,7 +105,8 @@ class SkillMatchTests(TestCase):
     def test_only_the_users_own_jobs(self):
         bob = User.objects.create_user("bob@example.com", "x")
         Job.objects.create(
-            company=Company.objects.create(user_owner=bob, name="Bob Co"),
+            user_owner=bob,
+            company=Company.objects.create(name="Bob Co"),
             title="Bob's job",
         ).skills.set([self.python])
         self.assertEqual(self.matches(), [])

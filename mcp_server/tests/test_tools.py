@@ -28,7 +28,7 @@ ALL_TOOLS = {
     "create_skill",
     "update_skill",
 }
-STAFF_TOOLS = {"create_skill", "update_skill"}
+STAFF_TOOLS = {"create_company", "update_company", "create_skill", "update_skill"}
 
 
 class ToolListTests(McpTestCase):
@@ -66,7 +66,7 @@ class JobToolTests(McpTestCase):
     @override
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
+        cls.acme = Company.objects.create(name="Acme")
         cls.python = Skill.objects.create(name="Python")
 
     def create(self, **job: object) -> Json:
@@ -88,15 +88,24 @@ class JobToolTests(McpTestCase):
         self.assertEqual(saved.creation_source, "mcp")
         self.assertEqual(saved.title, "Platform Engineer")
 
-    def test_a_company_named_for_a_job_is_created_and_marked_as_mcp(self):
-        job = self.ok("create_job", job={"title": "SRE", "company_name": "Globex"})
-        company = Company.objects.get(name="Globex")
-        self.assertEqual(company.user_owner, self.user)
-        self.assertEqual(company.creation_source, "mcp")
-        self.assertEqual(job["company"], {"id": str(company.id), "name": "Globex"})
+    def test_a_company_named_for_a_job_must_exist_and_is_never_created(self):
         # An existing company is matched ignoring case.
         again = self.ok("create_job", job={"title": "Dev", "company_name": "acme"})
         self.assertEqual(cast(Json, again["company"])["id"], str(self.acme.id))
+        self.assertEqual(
+            Job.objects.get(id=cast(str, again["id"])).user_owner, self.user
+        )
+        for staff in (False, True):
+            _ = User.objects.filter(id=self.user.id).update(is_staff=staff)
+            message = self.error(
+                "create_job", job={"title": "SRE", "company_name": "Globex"}
+            )
+            self.assertIn(
+                "- company_name: Unknown company: Globex. "
+                "Only staff can add companies.",
+                message,
+            )
+        self.assertFalse(Company.objects.filter(name="Globex").exists())
 
     def test_invalid_fields_are_a_tool_error_listing_them(self):
         message = self.error(
@@ -164,7 +173,8 @@ class JobToolTests(McpTestCase):
     def test_other_users_jobs_are_not_found(self):
         other = User.objects.create_user("other@example.com", "x")
         theirs = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Initech"),
+            user_owner=other,
+            company=Company.objects.create(name="Initech"),
             title="Secret",
         )
         message = self.error("get_job", job_id=str(theirs.id))
@@ -176,11 +186,11 @@ class JobToolTests(McpTestCase):
         self.assertEqual(self.ok("list_jobs")["count"], 0)
         theirs.refresh_from_db()
         self.assertEqual(theirs.title, "Secret")
-        # Nor can their companies be used.
-        message = self.error(
+        # Companies are shared, though: theirs can be used for a job of my own.
+        job = self.ok(
             "create_job", job={"title": "x", "company": str(theirs.company.id)}
         )
-        self.assertIn("You have no company with this ID.", message)
+        self.assertEqual(Job.objects.get(id=cast(str, job["id"])).user_owner, self.user)
 
     def test_unknown_ids_are_not_found(self):
         message = self.error("get_job", job_id=str(uuid.uuid4()))
@@ -188,6 +198,12 @@ class JobToolTests(McpTestCase):
 
 
 class CompanyToolTests(McpTestCase):
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        # Staff: only staff add or change companies.
+        _ = User.objects.filter(id=self.user.id).update(is_staff=True)
+
     def test_create_list_get_and_update_companies(self):
         created = self.ok(
             "create_company",
@@ -213,12 +229,34 @@ class CompanyToolTests(McpTestCase):
         message = self.error("create_company", company={"name": "ACME"})
         self.assertIn("- name:", message)
 
-    def test_other_users_companies_are_not_found(self):
-        other = User.objects.create_user("other@example.com", "x")
-        theirs = Company.objects.create(user_owner=other, name="Initech")
-        message = self.error("get_company", company_id=str(theirs.id))
+    def test_deleted_companies_are_not_found(self):
+        gone = Company.objects.create(name="Initech", is_deleted=True)
+        message = self.error("get_company", company_id=str(gone.id))
         self.assertIn("No company with this ID.", message)
         self.assertEqual(self.ok("list_companies")["count"], 0)
+
+    def test_everyone_reads_the_same_companies_and_job_counts_are_their_own(self):
+        acme = Company.objects.create(name="Acme")
+        other = User.objects.create_user("other@example.com", "x")
+        _ = Job.objects.create(user_owner=other, company=acme, title="Theirs")
+        _ = Job.objects.create(user_owner=self.user, company=acme, title="Mine")
+        _ = User.objects.filter(id=self.user.id).update(is_staff=False)
+        self.assertEqual(names(self.ok("list_companies")), ["Acme"])
+        self.assertEqual(
+            self.ok("get_company", company_id=str(acme.id))["job_count"], 1
+        )
+
+    def test_only_staff_can_add_or_change_companies(self):
+        acme = Company.objects.create(name="Acme")
+        _ = User.objects.filter(id=self.user.id).update(is_staff=False)
+        # Hidden from the list, and refused if called anyway.
+        message = self.error("create_company", company={"name": "Globex"})
+        self.assertIn("Only staff can add or change companies.", message)
+        message = self.error(
+            "update_company", company_id=str(acme.id), changes={"name": "Changed"}
+        )
+        self.assertIn("Only staff can add or change companies.", message)
+        self.assertEqual(list(Company.objects.values_list("name", flat=True)), ["Acme"])
 
 
 class SkillToolTests(McpTestCase):
@@ -263,6 +301,7 @@ class ModernProtocolTests(McpTestCase):
 
     def test_tools_work(self):
         self.assertEqual(self.tool_names(), ALL_TOOLS - STAFF_TOOLS)
+        _ = User.objects.filter(id=self.user.id).update(is_staff=True)
         created = self.ok("create_company", company={"name": "Acme"})
         self.assertEqual(created["creation_source"], "mcp")
         self.assertIn(

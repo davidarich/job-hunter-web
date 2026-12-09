@@ -78,6 +78,7 @@ class AccessTokenTests(ApiTestCase):
         self.assertEqual(self.client.get("/api/v1/companies").status_code, 401)
 
     def test_no_csrf_token_is_needed(self):
+        _ = User.objects.filter(id=self.user.id).update(is_staff=True)  # adds companies
         client = Client(enforce_csrf_checks=True)
         response = client.post(
             "/api/v1/companies",

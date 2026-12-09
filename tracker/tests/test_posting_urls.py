@@ -174,7 +174,7 @@ class FormTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = User.objects.create_user("owner@example.com", "x")
-        cls.company = Company.objects.create(user_owner=cls.user, name="Acme")
+        cls.company = Company.objects.create(name="Acme")
 
     @override
     def setUp(self) -> None:
@@ -208,11 +208,12 @@ class FormTests(TestCase):
     def test_the_admin_saves_a_clean_link(self):
         root = User.objects.create_superuser("root@example.com", "x")
         self.client.force_login(root)
-        job = Job.objects.create(company=self.company, title="E")
+        job = Job.objects.create(user_owner=self.user, company=self.company, title="E")
         url = reverse("admin:tracker_job_change", args=[job.id])
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
         form = {
+            "user_owner": str(self.user.id),
             "company": str(self.company.id),
             "title": "E",
             "posting_url": TRACKED,
@@ -236,7 +237,7 @@ class FormTests(TestCase):
 
 class ApiTests(ApiTestCase):
     def test_the_api_saves_a_clean_link(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
+        company = Company.objects.create(name="Acme")
         job = self.ok(
             "POST",
             "jobs",
@@ -252,7 +253,7 @@ class ApiTests(ApiTestCase):
         self.assertEqual(job["posting_url"], CLEAN + "?gh_jid=1")
 
     def test_the_posting_url_filter_matches_copies_of_the_link(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
+        company = Company.objects.create(name="Acme")
         _ = self.ok(
             "POST",
             "jobs",
@@ -277,7 +278,7 @@ class ApiTests(ApiTestCase):
         )
 
     def test_the_posting_url_filter_cleans_the_link_too(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
+        company = Company.objects.create(name="Acme")
         _ = self.ok(
             "POST",
             "jobs",

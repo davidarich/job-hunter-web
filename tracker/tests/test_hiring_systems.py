@@ -138,11 +138,14 @@ class JobPageTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = User.objects.create_user("owner@example.com", "x")
-        cls.company = Company.objects.create(user_owner=cls.user, name="Acme")
+        cls.company = Company.objects.create(name="Acme")
 
     def hiring_system_shown(self, posting_url: str) -> str:
         job = Job.objects.create(
-            company=self.company, title="E", posting_url=posting_url
+            user_owner=self.user,
+            company=self.company,
+            title="E",
+            posting_url=posting_url,
         )
         self.client.force_login(self.user)
         page = self.client.get(
@@ -163,7 +166,7 @@ class JobPageTests(TestCase):
 
 class ApiTests(ApiTestCase):
     def test_jobs_include_the_hiring_system(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
+        company = Company.objects.create(name="Acme")
         job = self.ok(
             "POST",
             "jobs",

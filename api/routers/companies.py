@@ -1,4 +1,4 @@
-"""The user's companies: list, read, create and change."""
+"""The shared companies: anyone can list and read them; only staff create and change."""
 
 import uuid
 
@@ -18,7 +18,8 @@ router = Router(tags=["Companies"])
 def list_companies(
     request: HttpRequest, params: Query[SearchParams]
 ) -> Page[CompanyOut]:
-    """Your companies (not deleted), by name; `q` searches names."""
+    """The companies (not deleted), by name; `q` searches names. `job_count` is
+    your own jobs at the company."""
     return companies.list_companies(api_user(request), params)
 
 
@@ -29,7 +30,7 @@ def get_company_detail(request: HttpRequest, company_id: uuid.UUID) -> CompanyOu
 
 @router.post("", response={201: CompanyOut, **ERRORS})
 def create_company(request: HttpRequest, payload: CompanyIn) -> tuple[int, CompanyOut]:
-    """Add a company. Your company names are unique, ignoring case."""
+    """Add a company (staff only). Names are unique, ignoring case."""
     user = api_user(request)
     return 201, companies.create_company(user, payload, CreationSource.API)
 
@@ -38,5 +39,5 @@ def create_company(request: HttpRequest, payload: CompanyIn) -> tuple[int, Compa
 def update_company(
     request: HttpRequest, company_id: uuid.UUID, payload: CompanyPatch
 ) -> CompanyOut:
-    """Change one of your companies; only the fields sent are changed."""
+    """Change a company (staff only); only the fields sent are changed."""
     return companies.update_company(api_user(request), company_id, payload)

@@ -23,7 +23,7 @@ from ..models import (
     Job,
     Skill,
 )
-from ..ownership import active_skills, companies_for, jobs_for
+from ..ownership import active_companies, active_skills, jobs_for
 from ..seeding import (
     COMPANIES,
     DELETED_COMPANY,
@@ -274,7 +274,8 @@ class SeedSkillBackfillTests(TestCase):
     def test_only_backfills_the_chosen_users_jobs(self):
         other = User.objects.create_user("bob@example.com", "x")
         other_job = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Globex"),
+            user_owner=other,
+            company=Company.objects.create(name="Globex"),
             title="Theirs",
         )
         _ = self.run_seed("--user", owner().email, "--jobs", "0")
@@ -307,7 +308,7 @@ class SeedDeletedSamplesTests(TestCase):
     def test_samples_are_hidden_in_the_app(self):
         _ = self.run_seed("--jobs", "5", "--seed", "1")
         user = owner()
-        self.assertNotIn(DELETED_COMPANY.name, [c.name for c in companies_for(user)])
+        self.assertNotIn(DELETED_COMPANY.name, [c.name for c in active_companies()])
         titles = [job.title for job in jobs_for(user)]
         self.assertNotIn(DELETED_JOB_TITLE, titles)
         self.assertNotIn(DELETED_COMPANY_JOB_TITLE, titles)
@@ -341,9 +342,51 @@ class SeedContactsTests(TestCase):
         self.assertFalse(visible_companies().filter(contacts__isnull=True).exists())
 
     def test_fills_existing_companies_without_contacts_only(self):
-        empty = Company.objects.create(user_owner=owner(), name=COMPANIES[0].name)
-        known = Company.objects.create(user_owner=owner(), name=COMPANIES[1].name)
-        kept = Contact.objects.create(company=known, name="Pat Kept")
+        empty = Company.objects.create(name=COMPANIES[0].name)
+        known = Company.objects.create(name=COMPANIES[1].name)
+        kept = Contact.objects.create(
+            user_owner=owner(), company=known, name="Pat Kept"
+        )
         _ = call_command("seed", "--jobs", "0", stdout=StringIO())
         self.assertIn(Contact.objects.filter(company=empty).count(), (1, 2))
         self.assertEqual(list(Contact.objects.filter(company=known)), [kept])
+
+
+@override_settings(DEBUG=True)
+class SeedSharedCompaniesTests(TestCase):
+    """Companies are shared: seeding adds them once, jobs and contacts per user."""
+
+    def seed(self, *args: str) -> str:
+        out = StringIO()
+        _ = call_command("seed", *args, stdout=out)
+        return out.getvalue()
+
+    def test_a_second_user_reuses_the_companies_and_gets_their_own_contacts(self):
+        ada = User.objects.create_user("ada@example.com", "x")
+        bob = User.objects.create_user("bob@example.com", "x")
+        _ = self.seed("--user", ada.email, "--jobs", "5", "--seed", "1")
+        output = self.seed("--user", bob.email, "--jobs", "5", "--seed", "1")
+        self.assertIn("0 new shared companies", output)
+        self.assertEqual(visible_companies().count(), len(COMPANIES))
+        for user in (ada, bob):
+            with self.subTest(user.email):
+                self.assertEqual(
+                    Contact.objects.filter(user_owner=user)
+                    .values("company")
+                    .distinct()
+                    .count(),
+                    len(COMPANIES),
+                )
+                self.assertEqual(jobs_for(user).count(), 5)
+
+    def test_clearing_keeps_the_shared_companies_and_other_users_data(self):
+        ada = User.objects.create_user("ada@example.com", "x")
+        bob = User.objects.create_user("bob@example.com", "x")
+        _ = self.seed("--user", ada.email, "--jobs", "5", "--seed", "1")
+        _ = self.seed("--user", bob.email, "--jobs", "5", "--seed", "1")
+        companies = visible_companies().count()
+        _ = self.seed("--user", ada.email, "--jobs", "0", "--clear", "--noinput")
+        self.assertEqual(visible_companies().count(), companies)
+        self.assertEqual(jobs_for(ada).count(), 0)
+        self.assertEqual(jobs_for(bob).count(), 5)
+        self.assertTrue(Contact.objects.filter(user_owner=bob).exists())

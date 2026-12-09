@@ -1,13 +1,13 @@
 """Which user owns each tracker record, and querysets limited to one user.
 
-Companies and files have a user_owner. Everything else belongs to the owner of
-its company: contacts and jobs directly, applications through their job, and
-cover letters and status changes through their application. Owning only the
-roots means ownership can never disagree between related records.
+Jobs, contacts and files have a user_owner. Applications belong to the owner of
+their job, and cover letters and status changes to the owner of their
+application's job. Owning only the roots means ownership can never disagree
+between related records.
 
 Views, reports and forms get tracker data only through the functions below, so
-each user sees just their own records. Skills are the exception: they're shared
-by everyone (see SHARED_MODELS).
+each user sees just their own records. Companies and skills are the exception:
+they're shared by everyone and managed by staff (see SHARED_MODELS).
 """
 
 from django.db.models import Model, QuerySet
@@ -30,7 +30,7 @@ from .models import (
 )
 
 # Models shared by every user, with no owner: anyone can use any of them.
-SHARED_MODELS: frozenset[type[Model]] = frozenset({Skill})
+SHARED_MODELS: frozenset[type[Model]] = frozenset({Company, Skill})
 
 # Soft deletes: a record is hidden when it, its job or its company is
 # deleted (so deleting a company hides its jobs, contacts and applications too).
@@ -56,24 +56,22 @@ ACTIVE_FILTERS: dict[type[Model], dict[str, bool]] = {
 
 # The lookup from each owned tracker model to its owning user.
 OWNER_PATHS: dict[type[Model], str] = {
-    Company: "user_owner",
     File: "user_owner",
     Resume: "user_owner",
     WorkExperience: "user_owner",
     Education: "user_owner",
     Certification: "user_owner",
-    Contact: "company__user_owner",
-    Job: "company__user_owner",
-    Application: "job__company__user_owner",
-    CoverLetter: "application__job__company__user_owner",
-    ApplicationStatusChange: "application__job__company__user_owner",
+    Contact: "user_owner",
+    Job: "user_owner",
+    Application: "job__user_owner",
+    CoverLetter: "application__job__user_owner",
+    ApplicationStatusChange: "application__job__user_owner",
 }
 
 
-def companies_for(user: User) -> QuerySet[Company]:
-    return Company.objects.filter(
-        **{OWNER_PATHS[Company]: user}, **ACTIVE_FILTERS[Company]
-    )
+def active_companies() -> QuerySet[Company]:
+    """The shared companies that haven't been (soft) deleted."""
+    return Company.objects.filter(**ACTIVE_FILTERS[Company])
 
 
 def contacts_for(user: User) -> QuerySet[Contact]:
@@ -114,9 +112,9 @@ def active_skills() -> QuerySet[Skill]:
     return Skill.objects.filter(is_deleted=False)
 
 
-def deleted_companies_for(user: User) -> QuerySet[Company]:
-    """`user`'s soft-deleted companies (for the Recently deleted page and restoring)."""
-    return Company.objects.filter(**{OWNER_PATHS[Company]: user}, is_deleted=True)
+def deleted_companies() -> QuerySet[Company]:
+    """The shared companies that have been (soft) deleted."""
+    return Company.objects.filter(is_deleted=True)
 
 
 def deleted_jobs_for(user: User) -> QuerySet[Job]:

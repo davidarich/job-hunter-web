@@ -31,8 +31,8 @@ from ..models import (
 from ..ownership import (
     OWNER_PATHS,
     SHARED_MODELS,
+    active_companies,
     applications_for,
-    companies_for,
     contacts_for,
     cover_letters_for,
     files_for,
@@ -55,9 +55,13 @@ def make_user(email: str, *, superuser: bool = False, staff: bool = False) -> Us
 
 def make_records(user: User, company_name: str) -> Job:
     """A company with a contact and a job, applied for, with a cover letter."""
-    company = Company.objects.create(user_owner=user, name=company_name)
-    _ = Contact.objects.create(company=company, name=f"Contact at {company_name}")
-    job = Job.objects.create(company=company, title=f"Engineer at {company_name}")
+    company = Company.objects.create(name=company_name)
+    _ = Contact.objects.create(
+        user_owner=user, company=company, name=f"Contact at {company_name}"
+    )
+    job = Job.objects.create(
+        user_owner=user, company=company, title=f"Engineer at {company_name}"
+    )
     application = Application.objects.create(job=job)
     _ = CoverLetter.objects.create(application=application, contents="Hello")
     return job
@@ -77,7 +81,7 @@ class OwnershipMapTests(TestCase):
                 if isinstance(field, models.ForeignKey):
                     related = cast(type[models.Model], field.related_model)
                     with self.subTest(model=model.__name__, field=field.name):
-                        self.assertIn(related, SCOPED_CHOICE_MODELS)
+                        self.assertIn(related, SCOPED_CHOICE_MODELS | SHARED_MODELS)
 
 
 class ScopedQuerySetTests(TestCase):
@@ -95,7 +99,6 @@ class ScopedQuerySetTests(TestCase):
     def test_each_function_returns_only_the_users_records(self):
         # (alice's records, everyone's records): one each for alice and bob.
         cases: dict[str, tuple[int, int]] = {
-            "companies": (companies_for(self.alice).count(), Company.objects.count()),
             "contacts": (contacts_for(self.alice).count(), Contact.objects.count()),
             "jobs": (jobs_for(self.alice).count(), Job.objects.count()),
             "applications": (
@@ -114,19 +117,22 @@ class ScopedQuerySetTests(TestCase):
         for name, counts in cases.items():
             with self.subTest(name):
                 self.assertEqual(counts, (1, 2))
-        self.assertEqual(companies_for(self.alice).get().name, "Acme")
 
-    def test_company_names_are_unique_per_user_ignoring_case(self):
-        _ = Company.objects.create(
-            user_owner=self.bob, name="ACME"
-        )  # another user: fine
+    def test_companies_are_shared_by_every_user(self):
+        names = {company.name for company in active_companies()}
+        self.assertEqual(names, {"Acme", "Globex"})
+
+    def test_company_names_are_unique_across_users_ignoring_case(self):
         with self.assertRaises(IntegrityError):
-            _ = Company.objects.create(user_owner=self.alice, name="acme")
+            _ = Company.objects.create(name="ACME")
 
-    def test_deleting_a_user_deletes_their_data(self):
+    def test_deleting_a_user_deletes_their_data_but_not_the_companies(self):
         _ = self.bob.delete()
-        self.assertEqual(set(Company.objects.values_list("name", flat=True)), {"Acme"})
+        self.assertEqual(
+            set(Company.objects.values_list("name", flat=True)), {"Acme", "Globex"}
+        )
         self.assertEqual(Job.objects.count(), 1)
+        self.assertEqual(Contact.objects.count(), 1)
         self.assertEqual(ApplicationStatusChange.objects.count(), 1)
 
 
@@ -180,8 +186,8 @@ class AdminOwnershipTests(TestCase):
     alice: ClassVar[User]
     staff: ClassVar[User]
     root: ClassVar[User]
-    acme: ClassVar[Company]
-    globex: ClassVar[Company]
+    alice_job: ClassVar[Job]
+    staff_job: ClassVar[Job]
 
     @classmethod
     @override
@@ -189,8 +195,8 @@ class AdminOwnershipTests(TestCase):
         cls.alice = make_user("alice@example.com")
         cls.staff = make_user("staff@example.com", staff=True)
         cls.root = make_user("root@example.com", superuser=True)
-        cls.acme = make_records(cls.alice, "Acme").company
-        cls.globex = make_records(cls.staff, "Globex").company
+        cls.alice_job = make_records(cls.alice, "Acme")
+        cls.staff_job = make_records(cls.staff, "Globex")
 
     def get(self, user: User, url: str) -> str:
         self.client.force_login(user)
@@ -199,79 +205,75 @@ class AdminOwnershipTests(TestCase):
         return response.content.decode()
 
     def test_superuser_sees_everyones_records_with_owner_column_and_filter(self):
-        for name in ["company", "job", "contact", "application", "coverletter"]:
+        for name in ["job", "contact", "application", "coverletter"]:
             with self.subTest(name):
                 page = self.get(self.root, reverse(f"admin:tracker_{name}_changelist"))
                 self.assertIn("alice@example.com", page)
                 self.assertIn("staff@example.com", page)
                 self.assertIn("User owner", page)
 
-    def test_superuser_can_set_the_owner_of_a_new_company(self):
+    def test_companies_are_shared_in_the_admin(self):
+        for user in (self.staff, self.root):
+            page = self.get(user, reverse("admin:tracker_company_changelist"))
+            self.assertIn("Acme", page)
+            self.assertIn("Globex", page)
+            self.assertNotIn("User owner", page)
+
+    def contact_form(self, owner: User, name: str) -> dict[str, str]:
+        return {
+            "user_owner": str(owner.id),
+            "company": str(self.alice_job.company.id),
+            "name": name,
+            "email": "",
+            "phone_number": "",
+            "linkedin_url": "",
+        }
+
+    def test_superuser_can_set_the_owner_of_a_new_contact(self):
         self.client.force_login(self.root)
         response = self.client.post(
-            reverse("admin:tracker_company_add"),
-            {
-                "user_owner": str(self.alice.id),
-                "name": "Initech",
-                "website": "",
-                **INLINE_MANAGEMENT,
-            },
+            reverse("admin:tracker_contact_add"), self.contact_form(self.alice, "Pat")
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Company.objects.get(name="Initech").user_owner, self.alice)
+        self.assertEqual(Contact.objects.get(name="Pat").user_owner, self.alice)
 
-    def test_new_company_defaults_to_the_current_user_as_owner(self):
-        page = self.get(self.root, reverse("admin:tracker_company_add"))
-        self.assertRegex(page, rf'<option value="{self.root.id}" selected>')
+    def test_new_records_default_to_the_current_user_as_owner(self):
+        for name in ("contact", "job"):
+            with self.subTest(name):
+                page = self.get(self.root, reverse(f"admin:tracker_{name}_add"))
+                self.assertRegex(page, rf'<option value="{self.root.id}" selected>')
 
     def test_other_staff_see_only_their_own_records(self):
-        page = self.get(self.staff, reverse("admin:tracker_company_changelist"))
-        self.assertIn("Globex", page)
-        self.assertNotIn("Acme", page)
-        self.assertNotIn("User owner", page)
         job_page = self.get(self.staff, reverse("admin:tracker_job_changelist"))
+        self.assertIn("Engineer at Globex", job_page)
         self.assertNotIn("Acme", job_page)  # including the company filter sidebar
+        self.assertNotIn("User owner", job_page)
+        contact_page = self.get(self.staff, reverse("admin:tracker_contact_changelist"))
+        self.assertIn("Contact at Globex", contact_page)
+        self.assertNotIn("Acme", contact_page)
 
     def test_other_staff_cannot_open_someone_elses_record(self):
         self.client.force_login(self.staff)
         response = self.client.get(
-            reverse("admin:tracker_company_change", args=[str(self.acme.id)])
+            reverse("admin:tracker_job_change", args=[str(self.alice_job.id)])
         )
         self.assertRedirects(response, reverse("admin:index"))
 
-    def test_other_staff_choices_are_limited_to_their_own(self):
-        page = self.get(self.staff, reverse("admin:tracker_job_add"))
-        self.assertNotIn(str(self.acme.id), page)
-        company_page = self.get(self.staff, reverse("admin:tracker_company_add"))
-        owner_options = re.findall(r'<option value="([0-9a-f-]{36})"', company_page)
-        self.assertEqual(owner_options, [str(self.staff.id)])
+    def test_other_staff_owner_choices_are_limited_to_themselves(self):
+        for name in ("contact", "job"):
+            with self.subTest(name):
+                page = self.get(self.staff, reverse(f"admin:tracker_{name}_add"))
+                owner_options = re.findall(r'<option value="([0-9a-f-]{36})"', page)
+                self.assertEqual(owner_options, [str(self.staff.id)])
 
     def test_other_staff_cannot_create_records_for_someone_else(self):
         self.client.force_login(self.staff)
         response = self.client.post(
-            reverse("admin:tracker_company_add"),
-            {
-                "user_owner": str(self.alice.id),
-                "name": "Sneaky",
-                "website": "",
-                **INLINE_MANAGEMENT,
-            },
+            reverse("admin:tracker_contact_add"),
+            self.contact_form(self.alice, "Sneaky"),
         )
         self.assertEqual(response.status_code, 200)  # form redisplayed with an error
-        self.assertFalse(Company.objects.filter(name="Sneaky").exists())
-
-
-# Empty management forms for the company admin's contact and job inlines.
-INLINE_MANAGEMENT = {
-    f"{prefix}-{key}": value
-    for prefix in ("contacts", "jobs")
-    for key, value in {
-        "TOTAL_FORMS": "0",
-        "INITIAL_FORMS": "0",
-        "MIN_NUM_FORMS": "0",
-        "MAX_NUM_FORMS": "1000",
-    }.items()
-}
+        self.assertFalse(Contact.objects.filter(name="Sneaky").exists())
 
 
 class FileOwnershipTests(TestCase):

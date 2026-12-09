@@ -23,7 +23,7 @@ from .models import (
     Job,
     Skill,
 )
-from .ownership import companies_for, jobs_for
+from .ownership import active_companies, jobs_for
 
 Status = Application.Status
 
@@ -385,7 +385,7 @@ COVER_LETTER_RATE = 0.4  # share of applications with a cover letter
 
 @dataclass(frozen=True)
 class SeedResult:
-    companies: int
+    companies: int  # new companies created (shared, so only the first run adds them)
     contacts: int
     jobs: int
     applications: int
@@ -397,10 +397,11 @@ class SeedResult:
 
 
 def clear_tracker_data(user: User) -> None:
-    """Delete `user`'s companies and everything that hangs off them (contacts,
-    jobs, applications, status history, cover letters). Other users' data and
-    uploaded files are kept. Soft-deleted companies are removed too."""
-    _ = Company.objects.filter(user_owner=user).delete()
+    """Delete `user`'s jobs (with their applications, status history and cover
+    letters) and contacts. Other users' data, the shared companies and skills,
+    and uploaded files are kept. Soft-deleted jobs are removed too."""
+    _ = Job.objects.filter(user_owner=user).delete()
+    _ = Contact.objects.filter(user_owner=user).delete()
 
 
 def ensure_skills() -> tuple[dict[str, Skill], int]:
@@ -425,8 +426,9 @@ def ensure_skills() -> tuple[dict[str, Skill], int]:
 
 
 # Soft-deleted examples, so hidden records exist while developing. Each is
-# added once: the skill once overall (skills are shared), the company (with a
-# job, hidden because its company is) and the job once per user.
+# added once: the skill and company once overall, since both are shared, and
+# the user's jobs (one hidden because its company is deleted, one deleted
+# itself) once per user.
 DELETED_SKILL = SeedSkill("Perl", "Scripting language known for text processing.")
 DELETED_COMPANY = SeedCompany(
     "Closed Door Ventures",
@@ -448,21 +450,27 @@ def add_deleted_samples(user: User, companies: list[Company]) -> int:
             deleted_at=timezone.now(),
         )
         added += 1
-    owned = Company.objects.filter(user_owner=user)
-    if not owned.filter(name__iexact=DELETED_COMPANY.name).exists():
+    company = Company.objects.filter(name__iexact=DELETED_COMPANY.name).first()
+    added_company_sample = company is None
+    if company is None:
         company = Company.objects.create(
-            user_owner=user,
             name=DELETED_COMPANY.name,
             website=f"https://{slugify(DELETED_COMPANY.name)}.example",
             mission_statement=DELETED_COMPANY.mission_statement,
             is_deleted=True,
             deleted_at=timezone.now(),
         )
-        _ = Job.objects.create(company=company, title=DELETED_COMPANY_JOB_TITLE)
-        added += 1
-    owned_jobs = Job.objects.filter(company__user_owner=user)
+    hidden_jobs = Job.objects.filter(user_owner=user, company=company)
+    if not hidden_jobs.filter(title=DELETED_COMPANY_JOB_TITLE).exists():
+        _ = Job.objects.create(
+            user_owner=user, company=company, title=DELETED_COMPANY_JOB_TITLE
+        )
+        added_company_sample = True
+    added += added_company_sample
+    owned_jobs = Job.objects.filter(user_owner=user)
     if companies and not owned_jobs.filter(title=DELETED_JOB_TITLE).exists():
         _ = Job.objects.create(
+            user_owner=user,
             company=companies[0],
             title=DELETED_JOB_TITLE,
             is_deleted=True,
@@ -513,21 +521,26 @@ def plan_history(
 
 
 @transaction.atomic
-def add_missing_contacts(companies: list[Company], rng: random.Random) -> list[Contact]:
-    """Give each of `companies` that has no contacts one or two; return them.
+def add_missing_contacts(
+    user: User, companies: list[Company], rng: random.Random
+) -> list[Contact]:
+    """Give `user` one or two contacts at each of `companies` where they have none;
+    return them.
 
-    Companies that already have contacts are left alone, so seeding again
-    only fills the gaps.
+    Companies where the user already has contacts are left alone, so seeding
+    again only fills the gaps.
     """
     contacts: list[Contact] = []
+    has_contacts = Contact.objects.filter(user_owner=user).values("company")
     empty = Company.objects.filter(
-        id__in=[company.id for company in companies], contacts__isnull=True
-    )
+        id__in=[company.id for company in companies]
+    ).exclude(id__in=has_contacts)
     for company in empty.order_by("name"):
         for _ in range(rng.randint(1, 2)):
             first, last = rng.choice(FIRST_NAMES), rng.choice(LAST_NAMES)
             contacts.append(
                 Contact(
+                    user_owner=user,
                     company=company,
                     name=f"{first} {last}",
                     email=f"{first}.{last}@{slugify(company.name)}.example".lower(),
@@ -548,11 +561,10 @@ def seed(
     """Create `jobs` jobs for `user` (with companies, contacts, applications,
     status history, cover letters and skills) spread over the last `days` days.
 
-    Seed companies the user already has are reused, and any without contacts
-    are given some.
-
-    The shared seed skills are created first if they don't exist yet, and the
-    user's existing jobs that have no skills are given some.
+    The shared seed companies and skills are created first if they don't
+    exist yet (existing companies are reused), companies where the user has
+    no contacts are given some, and the user's existing jobs that have no
+    skills are given some.
     """
     now = now or timezone.now()
     skills, new_skills = ensure_skills()
@@ -566,27 +578,30 @@ def seed(
     def moment_in_window() -> datetime:
         return now - timedelta(days=rng.uniform(0, days))
 
-    # Companies: reuse the user's existing ones by name, so seeding twice
-    # doesn't fail on the per-user, case-insensitive unique name constraint.
+    # Companies are shared: reuse existing ones by name, so seeding twice (or
+    # for another user) doesn't fail on the case-insensitive unique name
+    # constraint.
     companies: list[Company] = []
     new_companies: list[Company] = []
     for seed_company in COMPANIES:
         name = seed_company.name
-        company = companies_for(user).filter(name__iexact=name).first()
+        # Always drawn, so the same seed gives the same jobs whether or not the
+        # companies already exist.
+        age_days = rng.uniform(1, 10)
+        company = active_companies().filter(name__iexact=name).first()
         if company is None:
             company = Company.objects.create(
-                user_owner=user,
                 name=name,
                 website=f"https://{slugify(name)}.example",
                 is_staffing_agency=seed_company.is_staffing_agency,
                 mission_statement=seed_company.mission_statement,
             )
-            company.date_added = now - timedelta(days=days + rng.uniform(1, 10))
+            company.date_added = now - timedelta(days=days + age_days)
             new_companies.append(company)
         companies.append(company)
     _ = Company.objects.bulk_update(new_companies, ["date_added"])
 
-    contacts = add_missing_contacts(companies, rng)
+    contacts = add_missing_contacts(user, companies, rng)
 
     job_rows: list[Job] = []
     job_dates: list[datetime] = []
@@ -613,6 +628,7 @@ def seed(
         ):
             city, state = "", ""
         job = Job(
+            user_owner=user,
             company=company,
             title=title,
             posting_url=f"https://example.com/jobs/{slugify(company.name)}-{slugify(title)}-{rng.randrange(10**5)}",

@@ -40,8 +40,10 @@ class JobSkillsTests(TestCase):
         cls.python = Skill.objects.create(name="Python")
         cls.sql = Skill.objects.create(name="SQL")
         user = User.objects.create_user("ada@example.com", "x")
-        company = Company.objects.create(user_owner=user, name="Acme")
-        cls.job = Job.objects.create(company=company, title="Backend Engineer")
+        company = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(
+            user_owner=user, company=company, title="Backend Engineer"
+        )
 
     def test_a_job_can_have_many_skills_and_none_by_default(self):
         self.assertEqual(list(self.job.skills.all()), [])
@@ -51,7 +53,8 @@ class JobSkillsTests(TestCase):
     def test_skills_are_shared_between_users(self):
         other = User.objects.create_user("bob@example.com", "x")
         other_job = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Globex"),
+            user_owner=other,
+            company=Company.objects.create(name="Globex"),
             title="Data Engineer",
         )
         self.job.skills.add(self.python)

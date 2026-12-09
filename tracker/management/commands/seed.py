@@ -103,8 +103,8 @@ class Command(BaseCommand):
         if clear:
             if interactive:
                 answer = input(
-                    f"This deletes ALL of {user.email}'s companies, contacts, jobs, "
-                    + "applications and cover letters. Type 'yes' to continue: "
+                    f"This deletes ALL of {user.email}'s contacts, jobs, "
+                    + "applications and cover letters (shared companies are kept). Type 'yes' to continue: "
                 )
                 if answer.strip().lower() != "yes":
                     raise CommandError("Cancelled; nothing was changed.")
@@ -116,8 +116,8 @@ class Command(BaseCommand):
             self.style.SUCCESS(
                 f"Created {result.jobs} jobs, {result.applications} applications "
                 + f"({result.status_changes} status changes, {result.cover_letters} cover "
-                + f"letters), {result.companies} companies and {result.contacts} contacts "
-                + f"for {user.email}, and {result.skills} new shared skills. Gave skills "
+                + f"letters) and {result.contacts} contacts for {user.email}, and "
+                + f"{result.companies} new shared companies and {result.skills} new shared skills. Gave skills "
                 + f"to {result.jobs_given_skills} existing jobs that had none, and added "
                 + f"{result.deleted_samples} soft-deleted samples (hidden in the app)."
             )

@@ -43,15 +43,12 @@ def creation_source_field() -> models.CharField[str]:
 
 
 class Company(models.Model):
-    """A company a user tracks. Companies (and files) are the roots of ownership:
-    contacts, jobs, applications, cover letters and status changes belong to the
-    user who owns their company (see tracker/ownership.py)."""
+    """A company jobs can be at. Companies are shared by all users (they have no
+    owner) and managed by staff only, like skills. Jobs and contacts are owned
+    by users (see tracker/ownership.py)."""
 
     id: models.UUIDField[uuid.UUID] = models.UUIDField(
         primary_key=True, default=uuid.uuid4, editable=False
-    )
-    user_owner: models.ForeignKey[User] = models.ForeignKey(
-        USER_MODEL, on_delete=models.CASCADE, related_name="companies"
     )
     name: models.CharField[str] = models.CharField(max_length=200)
     website: models.URLField[str] = models.URLField(blank=True)
@@ -72,15 +69,13 @@ class Company(models.Model):
         ordering: ClassVar[list[str]] = ["name"]
         verbose_name_plural: ClassVar[str] = "companies"
         constraints: ClassVar[list[models.BaseConstraint]] = [
-            # Each user's company names are unique, ignoring case; different
-            # users can track companies with the same name. Deleted companies
-            # don't count, so a deleted company's name can be used again.
+            # One company per name, ignoring case. Deleted companies don't
+            # count, so a deleted company's name can be used again.
             models.UniqueConstraint(
                 Lower("name"),
-                "user_owner",
                 condition=models.Q(is_deleted=False),
-                name="tracker_company_owner_name_ci_unique",
-                violation_error_message="You already have a company with this name.",
+                name="tracker_company_name_ci_unique",
+                violation_error_message="A company with this name already exists.",
             ),
         ]
 
@@ -90,8 +85,13 @@ class Company(models.Model):
 
 
 class Contact(models.Model):
+    """A person at a company. Contacts are private to the user who added them."""
+
     id: models.UUIDField[uuid.UUID] = models.UUIDField(
         primary_key=True, default=uuid.uuid4, editable=False
+    )
+    user_owner: models.ForeignKey[User] = models.ForeignKey(
+        USER_MODEL, on_delete=models.CASCADE, related_name="contacts"
     )
     company: models.ForeignKey[Company] = models.ForeignKey(
         Company, on_delete=models.CASCADE, related_name="contacts"
@@ -152,6 +152,10 @@ class Skill(models.Model):
 
 
 class Job(models.Model):
+    """A job a user tracks, at a shared company. Jobs are roots of ownership:
+    applications, cover letters and status changes belong to the user who owns
+    their job."""
+
     class WorkplaceType(models.TextChoices):
         IN_OFFICE = "in_office", "In office"
         HYBRID = "hybrid", "Hybrid"
@@ -159,6 +163,9 @@ class Job(models.Model):
 
     id: models.UUIDField[uuid.UUID] = models.UUIDField(
         primary_key=True, default=uuid.uuid4, editable=False
+    )
+    user_owner: models.ForeignKey[User] = models.ForeignKey(
+        USER_MODEL, on_delete=models.CASCADE, related_name="jobs"
     )
     company: models.ForeignKey[Company] = models.ForeignKey(
         Company, on_delete=models.CASCADE, related_name="jobs"

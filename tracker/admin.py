@@ -23,44 +23,22 @@ from .models import (
 )
 
 
-@final
-class ContactInline(OwnedTabularInline[Contact]):
-    model = Contact
-    extra = 0
-    fields = ["name", "email", "phone_number", "linkedin_url"]
-    show_change_link = True
-
-
-@final
-class JobInline(OwnedTabularInline[Job]):
-    model = Job
-    extra = 0
-    fields = [
-        "title",
-        "location_city",
-        "location_state",
-        "workplace_type",
-        "posting_url",
-    ]
-    show_change_link = True
-
-
 @admin.register(Company)
 @final
-class CompanyAdmin(OwnedModelAdmin[Company]):
+class CompanyAdmin(admin.ModelAdmin[Company]):
+    """Companies are shared by all users, so this isn't limited by owner."""
+
     list_display = ["name", "website", "is_staffing_agency", "is_deleted", "date_added"]
     list_filter = ["is_deleted", "is_staffing_agency"]
     search_fields = ["name"]
     readonly_fields = ["id", "date_added", "creation_source"]
-    inlines = [ContactInline, JobInline]
 
 
 @admin.register(Contact)
 @final
 class ContactAdmin(OwnedModelAdmin[Contact]):
     list_display = ["name", "company", "email", "phone_number", "linkedin_url"]
-    # RelatedOnly lists just the companies in the (owner-limited) records, so
-    # the filter never shows other users' companies.
+    # RelatedOnly lists just the companies that have contacts in the list.
     list_filter = [("company", admin.RelatedOnlyFieldListFilter)]
     search_fields = ["name", "email", "company__name"]
     autocomplete_fields = ["company"]

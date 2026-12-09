@@ -31,9 +31,11 @@ Job application tracker written in Python using the Django framework.
 
 ### Companies and contacts
 
-- **Companies list** with search and paging, and a page for each company with
-  its details, mission statement, contacts and jobs.
-- **Contacts** at each company, with email, phone and LinkedIn profile.
+- **Shared companies list** with search and paging, managed by staff from the
+  app's Admin section (like skills), and a page for each company with its
+  details, mission statement, and your own contacts and jobs there.
+- **Contacts** at each company, private to the user who added them, with
+  email, phone and LinkedIn profile.
 
 ### Resume
 
@@ -53,7 +55,8 @@ Job application tracker written in Python using the Django framework.
 
 - **Private data:** each user sees only their own records.
 - **Soft delete with Undo** for companies, jobs, resume entries and skills,
-  plus **Recently deleted** pages to restore them later.
+  plus **Recently deleted** pages to restore them later (shared companies and
+  skills are restored by staff).
 - **Shared skills list** managed by staff from the app's Admin section.
 - **Accounts:** log in with your email address. Your profile includes a
   preferred name, phone number and profile photo.
@@ -65,8 +68,8 @@ Job application tracker written in Python using the Django framework.
 ### API
 
 - **JSON REST API** to add, read and update jobs, companies and skills, with
-  interactive docs. A job can name its company, which is created if it's new,
-  and set its status, which is added to the status history.
+  interactive docs. A job can name an existing company, and set its status,
+  which is added to the status history.
 - **OAuth 2.0 authentication** (the refresh token grant): refresh tokens
   are created and revoked on the API tokens page and exchanged for
   short-lived access tokens.
@@ -119,7 +122,7 @@ python manage.py seed
 This adds 60 jobs across 30 companies for a user, with contacts, applications,
 cover letters and a status history spread over the past 30 days, so the chart
 and job table have something to show. Running it again adds more jobs and
-reuses that user's companies.
+reuses the shared companies.
 
 It also creates 40 shared skills (programming languages, frameworks, DevOps
 tools and public cloud features) the first time it runs, and gives each seeded
@@ -132,17 +135,21 @@ job a mix of them. Skills belong to no user, so they're only created once and
 | `--jobs N`     | Create N jobs (default 60)                                                                                                                               |
 | `--days N`     | Spread activity over the past N days (default 30)                                                                                                        |
 | `--seed N`     | Use a fixed random seed, for the same data every run                                                                                                     |
-| `--clear`      | Delete that user's companies, contacts, jobs, applications and cover letters first; other users' data is kept (asks to confirm; add `--noinput` to skip) |
+| `--clear`      | Delete that user's contacts, jobs, applications and cover letters first; the shared companies and other users' data are kept (asks to confirm; add `--noinput` to skip) |
 | `--force`      | Run even when `DEBUG` is off (refused by default, to protect production data)                                                                            |
 
 ### Users and data
 
-Each user has their own private data. Companies and uploaded files belong to a
-user (`user_owner`); contacts, jobs, applications, cover letters and status
-history belong to whoever owns their company. Views get data only through
-`tracker/ownership.py`, so the dashboard always shows just the logged-in user's
-records, superusers included. In the admin, superusers see every user's records,
-with a **User owner** column and filter.
+Each user has their own private data. Jobs, contacts and uploaded files belong
+to a user (`user_owner`); applications, cover letters and status history belong
+to whoever owns their job. Views get data only through `tracker/ownership.py`,
+so the dashboard always shows just the logged-in user's records, superusers
+included. In the admin, superusers see every user's records, with a **User
+owner** column and filter.
+
+Companies and skills are the exception: they're shared by everyone, have no
+owner, and only staff add or change them. Everyone can read them and pick them
+for their jobs; a company's job count is the viewer's own jobs there.
 
 Uploaded files are private too: they're stored as
 `uploads/files/<user id>/<random id>.<ext>` and served only to their owner (or a
@@ -281,9 +288,9 @@ expires, so rapid requests need only one exchange every 15 minutes.
 | Method and path                       | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/v1/oauth/token`            | Exchange a refresh token for an access token and a new refresh token (no access token needed)                                                                                                                                                                                                                                                                                                                         |
-| `GET /api/v1/companies`               | Your companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
-| `POST /api/v1/companies`              | Add a company                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `GET`, `PATCH /api/v1/companies/{id}` | Read or change a company                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /api/v1/companies`               | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /api/v1/companies`              | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `GET`, `PATCH /api/v1/companies/{id}` | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET /api/v1/jobs`                    | Your jobs, most recently updated first. Filters: `q` (title or company), `status` (`all` by default, `open`, `none` for not applied, or a status), `company` (an ID) and `posting_url` (the same posting as this link, e.g. to check whether a posting is already saved: copies that differ only in tracking parameters, http or https, `www.`, letter case, a trailing slash, parameter order or an `#anchor` match) |
 | `POST /api/v1/jobs`                   | Add a job                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `GET`, `PATCH /api/v1/jobs/{id}`      | Read or change a job, including its status                                                                                                                                                                                                                                                                                                                                                                            |
@@ -297,8 +304,7 @@ Deleting isn't offered through the API yet.
   `{"count": <all matches>, "items": [...]}`.
 - **PATCH** changes only the fields sent.
 - **`creation_source`** in companies, jobs and skills is `manual` (added in the
-  app or the admin), `api` (added through the API, including a company
-  created for a job's `company_name`) or `mcp` (added by an AI agent through
+  app or the admin), `api` (added through the API) or `mcp` (added by an AI agent through
   the [MCP server](#mcp-server)). It's read-only: it's set when the record is
   created and ignored in request bodies.
 - **`posting_url`** is saved without tracking parameters, as on the site.
@@ -308,13 +314,15 @@ Deleting isn't offered through the API yet.
 - **Validation** is the same as the site's forms: unique company and skill
   names (ignoring case), valid URLs, and a minimum salary no higher than the
   maximum.
-- **Other users' records** are answered with 404, as if they didn't exist.
+- **Other users' records** (jobs, and contacts in the app) are answered with
+  404, as if they didn't exist. Companies and skills are shared: anyone can
+  read them, only staff can add or change them (403 otherwise).
 
 Adding a job:
 
 ```powershell
 $job = @{
-  company_name = "Acme Robotics"   # or "company": "<one of your company IDs>"
+  company_name = "Acme Robotics"   # or "company": "<a company ID>"
   title = "Platform Engineer"
   workplace_type = "remote"        # "", "in_office", "hybrid" or "remote"
   salary_min = 140000
@@ -326,9 +334,8 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/jobs -Method Post `
   -Headers $headers -ContentType "application/json" -Body $job
 ```
 
-- **`company_name`** is matched to one of your companies ignoring case. A new
-  company is created if none matches, so a slightly different spelling makes a
-  second company.
+- **`company_name`** is matched to an existing company ignoring case. Unknown
+  names are refused, never created, since only staff add companies.
 - **`skills`** are names (ignoring case) or IDs of existing skills. Unknown
   skills are refused, since only staff add skills.
 - **`status`** is one of `applied`, `responded`, `interviewing`, `offer`,
@@ -373,7 +380,7 @@ The MCP server (the `mcp_server` app) lets AI agents work with your jobs,
 companies and skills: anything that speaks the
 [Model Context Protocol](https://modelcontextprotocol.io/), such as Claude
 Code or Claude Desktop. Its tools call the same code as the API, so they
-follow the same rules (validation, ownership, staff-only skills) and records
+follow the same rules (validation, ownership, staff-only companies and skills) and records
 they create are marked `mcp`.
 
 | Tool                                                                | Does                                                                                          |
@@ -381,7 +388,8 @@ they create are marked `mcp`.
 | `list_jobs`                                                         | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging) |
 | `get_job`, `create_job`, `update_job`                               | Read, add or change a job (`update_job` changes only the fields given)                        |
 | `set_job_status`                                                    | Set a job's status, added to its status history                                               |
-| `list_companies`, `get_company`, `create_company`, `update_company` | Your companies                                                                                |
+| `list_companies`, `get_company`                                     | The shared companies (job counts are your own jobs)                                           |
+| `create_company`, `update_company`                                  | Add or change a company: listed only to staff                                                 |
 | `list_skills`, `get_skill`                                          | The shared skills                                                                             |
 | `create_skill`, `update_skill`                                      | Add or change a skill: listed only to staff                                                   |
 

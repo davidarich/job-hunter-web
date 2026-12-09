@@ -55,9 +55,10 @@ class JobsPagingTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        company = Company.objects.create(user_owner=owner(), name="Acme")
+        company = Company.objects.create(name="Acme")
         _ = Job.objects.bulk_create(
-            Job(company=company, title=f"Job {n:03}") for n in range(105)
+            Job(user_owner=owner(), company=company, title=f"Job {n:03}")
+            for n in range(105)
         )
 
     @override
@@ -132,15 +133,14 @@ class JobsPageTests(TestCase):
 class JobAddTests(TestCase):
     user: ClassVar[User]
     acme: ClassVar[Company]
-    others: ClassVar[Company]
+    deleted: ClassVar[Company]
 
     @classmethod
     @override
     def setUpTestData(cls) -> None:
         cls.user = owner()
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
-        other = User.objects.create_user("bob@example.com", "x")
-        cls.others = Company.objects.create(user_owner=other, name="Globex")
+        cls.acme = Company.objects.create(name="Acme")
+        cls.deleted = Company.objects.create(name="Globex", is_deleted=True)
 
     @override
     def setUp(self) -> None:
@@ -158,10 +158,10 @@ class JobAddTests(TestCase):
             self.client.get(url), f"{reverse('tracker:login')}?next={url}"
         )
 
-    def test_company_choices_are_only_the_users_companies(self):
+    def test_company_choices_are_the_active_shared_companies(self):
         page = self.client.get(reverse("tracker:job_add")).content.decode()
         self.assertIn(str(self.acme.id), page)
-        self.assertNotIn(str(self.others.id), page)
+        self.assertNotIn(str(self.deleted.id), page)
         self.assertIn("Choose a company", page)
 
     def test_creates_a_job_and_returns_to_the_jobs_page(self):
@@ -183,6 +183,7 @@ class JobAddTests(TestCase):
         self.assertContains(response, "Added Backend Engineer at Acme.")
         job = Job.objects.get(title="Backend Engineer")
         self.assertEqual(job.company, self.acme)
+        self.assertEqual(job.user_owner, self.user)
         self.assertEqual(job.location, "Austin, TX")
         self.assertEqual(job.workplace_type, "hybrid")
         self.assertEqual((job.salary_min, job.salary_max), (120000, 150000))
@@ -194,8 +195,8 @@ class JobAddTests(TestCase):
             (job.workplace_type, job.salary_min, job.description), ("", None, "")
         )
 
-    def test_rejects_another_users_company(self):
-        page = self.post(company=str(self.others.id))
+    def test_rejects_a_deleted_company(self):
+        page = self.post(company=str(self.deleted.id))
         self.assertIn("Select a valid choice", page)
         self.assertFalse(Job.objects.exists())
 
@@ -209,11 +210,21 @@ class JobAddTests(TestCase):
         self.assertIn("Minimum salary can&#x27;t exceed maximum salary.", page)
         self.assertFalse(Job.objects.exists())
 
-    def test_asks_for_a_company_first_when_there_are_none(self):
-        self.client.force_login(User.objects.create_user("new@example.com", "x"))
+    def test_staff_are_asked_to_add_a_company_first_when_there_are_none(self):
+        _ = Company.objects.all().delete()
+        staff = User.objects.create_user("new@example.com", "x", is_staff=True)
+        self.client.force_login(staff)
         response = self.client.get(reverse("tracker:job_add"))
         self.assertContains(response, "Add a company first")
         self.assertContains(response, f'href="{reverse("tracker:company_add")}"')
+        self.assertNotContains(response, 'name="title"')
+
+    def test_others_are_told_staff_add_companies_when_there_are_none(self):
+        _ = Company.objects.all().delete()
+        response = self.client.get(reverse("tracker:job_add"))
+        self.assertContains(response, "No companies yet")
+        self.assertContains(response, "added by staff")
+        self.assertNotContains(response, reverse("tracker:company_add"))
         self.assertNotContains(response, 'name="title"')
 
 
@@ -229,14 +240,19 @@ class JobEditTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = owner()
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
-        cls.globex = Company.objects.create(user_owner=cls.user, name="Globex")
+        cls.acme = Company.objects.create(name="Acme")
+        cls.globex = Company.objects.create(name="Globex")
         cls.job = Job.objects.create(
-            company=cls.acme, title="Backend Engineer", location_city="Austin"
+            user_owner=cls.user,
+            company=cls.acme,
+            title="Backend Engineer",
+            location_city="Austin",
         )
         other = User.objects.create_user("bob@example.com", "x")
-        cls.others_company = Company.objects.create(user_owner=other, name="Initech")
-        cls.others_job = Job.objects.create(company=cls.others_company, title="Secret")
+        cls.others_company = Company.objects.create(name="Initech", is_deleted=True)
+        cls.others_job = Job.objects.create(
+            user_owner=other, company=cls.acme, title="Secret"
+        )
 
     @override
     def setUp(self) -> None:
@@ -296,7 +312,7 @@ class JobEditTests(TestCase):
         self.assertEqual(self.job.salary_min, 150000)
         self.assertEqual(self.job.location_city, "")  # cleared: not in the post
 
-    def test_cannot_move_a_job_to_another_users_company(self):
+    def test_cannot_move_a_job_to_a_deleted_company(self):
         page = self.post(self.job, company=str(self.others_company.id))
         self.assertIn("Select a valid choice", page)
         self.job.refresh_from_db()
@@ -337,7 +353,7 @@ class JobFormSkillsTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = owner()
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
+        cls.acme = Company.objects.create(name="Acme")
         cls.python = Skill.objects.create(name="Python")
         cls.docker = Skill.objects.create(name="Docker")
 
@@ -371,7 +387,9 @@ class JobFormSkillsTests(TestCase):
         self.assertEqual(set(job.skills.all()), {self.python, self.docker})
 
     def test_edit_form_shows_and_updates_skills(self):
-        job = Job.objects.create(company=self.acme, title="Backend Engineer")
+        job = Job.objects.create(
+            user_owner=self.user, company=self.acme, title="Backend Engineer"
+        )
         job.skills.set([self.python])
         url = reverse("tracker:job_edit", args=[job.id])
         page = self.client.get(url).content.decode()
@@ -390,7 +408,9 @@ class JobFormSkillsTests(TestCase):
         self.assertEqual(list(job.skills.all()), [self.docker])
 
     def test_unticking_every_skill_clears_them(self):
-        job = Job.objects.create(company=self.acme, title="Backend Engineer")
+        job = Job.objects.create(
+            user_owner=self.user, company=self.acme, title="Backend Engineer"
+        )
         job.skills.set([self.python, self.docker])
         _ = self.client.post(
             reverse("tracker:job_edit", args=[job.id]),

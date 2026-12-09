@@ -65,17 +65,21 @@ SOURCE = CreationSource.MCP
 CLASH = "That clashes with a record saved at the same time. Try again."
 NO_USER = "Your access has ended. Connect the app to Job Tracker again."
 # Tools only staff see (and only staff can use).
-STAFF_TOOLS = frozenset({"create_skill", "update_skill"})
+STAFF_TOOLS = frozenset(
+    {"create_company", "update_company", "create_skill", "update_skill"}
+)
 
 INSTRUCTIONS = """\
 Job Tracker keeps track of a person's job search: the jobs they're
 interested in or applied to (with an application status), the companies
-behind them, and a shared list of skills that jobs ask for.
+behind them (a shared list of companies), and a shared list of skills that
+jobs ask for.
 
 - Before adding a job from a posting link, call list_jobs with posting_url
   to check it isn't saved already.
-- A job's company can be given by name (company_name): it's matched to one
-  of the user's companies ignoring case, or created.
+- A job's company can be given by name (company_name): it's matched to an
+  existing company ignoring case. Companies can't be created by naming them
+  on a job; only staff add them (create_company).
 - Skills must already exist (list_skills); they can be given by name.
 - Status history is kept: set_job_status records each change.
 - Nothing can be deleted through this server.
@@ -207,8 +211,8 @@ def add_tools(server: MCPServer[None]) -> None:
 
     @tool(CREATES, "Add a job")
     async def create_job(job: JobIn) -> JobOut:
-        """Add a job. Give its company as `company` (one of the user's company
-        IDs) or `company_name` (matched ignoring case, or created). Skills are
+        """Add a job. Give its company as `company` (a company ID) or
+        `company_name` (an existing company, matched ignoring case). Skills are
         IDs or names of existing skills. Leave `status` out for a job the user
         hasn't applied to. Check list_jobs with posting_url first, to avoid
         saving a posting twice."""
@@ -219,9 +223,7 @@ def add_tools(server: MCPServer[None]) -> None:
         """Change one of the user's jobs: only the fields given in `changes`
         are changed. `skills` replaces the job's skills; a new `status` is
         added to its status history (a status can't be removed)."""
-        return await as_user(
-            lambda user: jobs.update_job(user, job_id, changes, SOURCE)
-        )
+        return await as_user(lambda user: jobs.update_job(user, job_id, changes))
 
     @tool(CHANGES, "Set a job's status")
     async def set_job_status(job_id: uuid.UUID, status: StatusValue) -> JobOut:
@@ -229,9 +231,7 @@ def add_tools(server: MCPServer[None]) -> None:
         applying, or when they hear back). Each change is recorded in the
         job's status history."""
         changes = JobPatch(status=status)
-        return await as_user(
-            lambda user: jobs.update_job(user, job_id, changes, SOURCE)
-        )
+        return await as_user(lambda user: jobs.update_job(user, job_id, changes))
 
     # --- Companies -----------------------------------------------------------------
 
@@ -243,18 +243,18 @@ def add_tools(server: MCPServer[None]) -> None:
         limit: Limit = 25,
         offset: Offset = 0,
     ) -> Page[CompanyOut]:
-        """The user's companies, by name, with how many jobs each has."""
+        """The shared companies, by name, with how many of the user's jobs each has."""
         params = SearchParams(q=q, limit=limit, offset=offset)
         return await as_user(lambda user: companies.list_companies(user, params))
 
     @tool(READ_ONLY, "Get a company")
     async def get_company(company_id: uuid.UUID) -> CompanyOut:
-        """One of the user's companies, by ID."""
+        """A company, by ID."""
         return await as_user(lambda user: companies.company_detail(user, company_id))
 
     @tool(CREATES, "Add a company")
     async def create_company(company: CompanyIn) -> CompanyOut:
-        """Add a company. The user's company names are unique, ignoring case."""
+        """Add a company (staff only). Names are unique, ignoring case."""
         return await as_user(
             lambda user: companies.create_company(user, company, SOURCE)
         )
@@ -263,8 +263,8 @@ def add_tools(server: MCPServer[None]) -> None:
     async def update_company(
         company_id: uuid.UUID, changes: CompanyPatch
     ) -> CompanyOut:
-        """Change one of the user's companies: only the fields given in
-        `changes` are changed."""
+        """Change a company (staff only): only the fields given in `changes`
+        are changed."""
         return await as_user(
             lambda user: companies.update_company(user, company_id, changes)
         )

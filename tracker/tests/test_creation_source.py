@@ -44,10 +44,10 @@ class FormCreationTests(TestCase):
         self.assertEqual(Skill.objects.get(name="Go").creation_source, MANUAL)
 
     def test_editing_keeps_the_creation_source(self):
-        company = Company.objects.create(
-            user_owner=self.user, name="Acme", creation_source=API
+        company = Company.objects.create(name="Acme", creation_source=API)
+        job = Job.objects.create(
+            user_owner=self.user, company=company, title="Engineer", creation_source=API
         )
-        job = Job.objects.create(company=company, title="Engineer", creation_source=API)
         skill = Skill.objects.create(name="Go", creation_source=API)
         _ = self.client.post(
             reverse("tracker:company_edit", args=[company.id]),
@@ -71,8 +71,10 @@ class FormCreationTests(TestCase):
         self.assertEqual((skill.name, skill.creation_source), ("Golang", API))
 
     def test_shown_on_single_record_pages(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
-        job = Job.objects.create(company=company, title="Engineer", creation_source=API)
+        company = Company.objects.create(name="Acme")
+        job = Job.objects.create(
+            user_owner=self.user, company=company, title="Engineer", creation_source=API
+        )
         skill = Skill.objects.create(name="Go", creation_source=API)
 
         def source(url: str) -> str:
@@ -87,8 +89,8 @@ class FormCreationTests(TestCase):
         self.assertIn("API", source(reverse("tracker:skill_edit", args=[skill.id])))
 
     def test_not_shown_in_tables_or_add_forms(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
-        _ = Job.objects.create(company=company, title="Engineer")
+        company = Company.objects.create(name="Acme")
+        _ = Job.objects.create(user_owner=self.user, company=company, title="Engineer")
         _ = Skill.objects.create(name="Go")
         for name in (
             "companies",
@@ -105,9 +107,7 @@ class FormCreationTests(TestCase):
     def test_read_only_in_the_admin(self):
         root = User.objects.create_superuser("root@example.com", "x")
         self.client.force_login(root)
-        company = Company.objects.create(
-            user_owner=self.user, name="Acme", creation_source=API
-        )
+        company = Company.objects.create(name="Acme", creation_source=API)
         page = self.client.get(
             reverse("admin:tracker_company_change", args=[company.id])
         ).content.decode()
@@ -117,6 +117,7 @@ class FormCreationTests(TestCase):
 
 class ApiCreationTests(ApiTestCase):
     def test_the_api_creates_api_records_whatever_is_sent(self):
+        _ = User.objects.filter(id=self.user.id).update(is_staff=True)
         company = self.ok(
             "POST",
             "companies",
@@ -134,21 +135,22 @@ class ApiCreationTests(ApiTestCase):
         self.assertEqual(Company.objects.get(id=company["id"]).creation_source, API)
         self.assertEqual(Job.objects.get(id=job["id"]).creation_source, API)
 
-    def test_a_company_made_for_a_job_is_api_and_an_existing_one_is_unchanged(self):
-        manual = Company.objects.create(user_owner=self.user, name="Globex")
-        _ = self.ok(
-            "POST", "jobs", {"company_name": "Initech", "title": "E"}, status=201
-        )
+    def test_naming_a_company_on_a_job_uses_the_existing_one_and_never_creates(self):
+        manual = Company.objects.create(name="Globex")
         _ = self.ok(
             "POST", "jobs", {"company_name": "globex", "title": "E"}, status=201
         )
-        self.assertEqual(Company.objects.get(name="Initech").creation_source, API)
         manual.refresh_from_db()
         self.assertEqual(manual.creation_source, MANUAL)
+        _ = self.ok(
+            "POST", "jobs", {"company_name": "Initech", "title": "E"}, status=422
+        )
+        self.assertFalse(Company.objects.filter(name="Initech").exists())
 
     def test_patch_never_changes_it(self):
-        company = Company.objects.create(user_owner=self.user, name="Acme")
-        job = Job.objects.create(company=company, title="E")
+        _ = User.objects.filter(id=self.user.id).update(is_staff=True)
+        company = Company.objects.create(name="Acme")
+        job = Job.objects.create(user_owner=self.user, company=company, title="E")
         updated = self.ok(
             "PATCH",
             f"companies/{company.id}",

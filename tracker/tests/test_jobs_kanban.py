@@ -174,7 +174,8 @@ class KanbanStatusChangeTests(TestCase):
     def test_another_users_or_a_deleted_job_is_a_404(self):
         other = User.objects.create_user("bob@example.com", "x")
         theirs = Job.objects.create(
-            company=Company.objects.create(user_owner=other, name="Initech"),
+            user_owner=other,
+            company=Company.objects.create(name="Initech"),
             title="Theirs",
         )
         deleted = make_job_with_status("Gone", "Acme", Status.APPLIED, timezone.now())

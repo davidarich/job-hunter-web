@@ -25,7 +25,7 @@ class JobFiltersTests(TestCase):
         self.assertFalse(filters.is_filtered)
 
     def test_reads_valid_values(self):
-        company = Company.objects.create(user_owner=owner(), name="Acme")
+        company = Company.objects.create(name="Acme")
         filters = JobFilters.from_query(
             QueryDict(f"q=+dev+&status=offer&company={company.id}&sort=title")
         )

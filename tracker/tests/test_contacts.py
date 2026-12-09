@@ -18,9 +18,9 @@ class ContactPagesTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.acme = Company.objects.create(user_owner=owner(), name="Acme")
+        cls.acme = Company.objects.create(name="Acme")
         cls.zoe = Contact.objects.create(
-            company=cls.acme, name="Zoe", email="zoe@acme.example"
+            user_owner=owner(), company=cls.acme, name="Zoe", email="zoe@acme.example"
         )
 
     @override
@@ -104,13 +104,10 @@ class ContactPagesTests(TestCase):
         self.assertContains(response, "Deleted Zoe.")
         self.assertFalse(Contact.objects.exists())
 
-    def test_other_users_companies_and_contacts_are_404(self):
+    def test_other_users_contacts_are_404(self):
         bob = User.objects.create_user("bob@example.com", "x")
-        bobs = Company.objects.create(user_owner=bob, name="Bob Co")
-        theirs = Contact.objects.create(company=bobs, name="Theirs")
-        self.assertEqual(self.client.get(self.add_url(bobs)).status_code, 404)
-        self.assertEqual(
-            self.client.post(self.add_url(bobs), {"name": "X"}).status_code, 404
+        theirs = Contact.objects.create(
+            user_owner=bob, company=self.acme, name="Theirs"
         )
         self.assertEqual(self.client.get(self.edit_url(theirs)).status_code, 404)
         self.assertEqual(

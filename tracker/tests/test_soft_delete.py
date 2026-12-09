@@ -10,7 +10,7 @@ from accounts.models import User
 
 from ..charts import status_counts
 from ..models import Application, Company, Job, Skill
-from ..ownership import active_skills, companies_for, jobs_for
+from ..ownership import active_companies, active_skills, jobs_for
 
 
 class CompanySoftDeleteTests(TestCase):
@@ -21,9 +21,12 @@ class CompanySoftDeleteTests(TestCase):
     @classmethod
     @override
     def setUpTestData(cls) -> None:
-        cls.user = User.objects.create_user("ada@example.com", "x")
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
-        cls.job = Job.objects.create(company=cls.acme, title="Backend Engineer")
+        # Staff: companies are shared and only staff can change them.
+        cls.user = User.objects.create_user("ada@example.com", "x", is_staff=True)
+        cls.acme = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(
+            user_owner=cls.user, company=cls.acme, title="Backend Engineer"
+        )
         _ = Application.objects.create(job=cls.job)
 
     @override
@@ -53,7 +56,7 @@ class CompanySoftDeleteTests(TestCase):
 
     def test_deleted_company_and_its_jobs_are_hidden(self):
         _ = self.delete()
-        self.assertEqual(list(companies_for(self.user)), [])
+        self.assertEqual(list(active_companies()), [])
         self.assertEqual(list(jobs_for(self.user)), [])  # hidden with its company
         self.assertEqual(status_counts(self.user).totals[-1], 0)
         jobs_page = self.client.get(reverse("tracker:jobs"))
@@ -65,19 +68,19 @@ class CompanySoftDeleteTests(TestCase):
         _ = self.delete()
         response = self.client.post(reverse("tracker:company_add"), {"name": "acme"})
         self.assertRedirects(response, reverse("tracker:companies"))
-        self.assertEqual(companies_for(self.user).get().name, "acme")
+        self.assertEqual(active_companies().get().name, "acme")
 
     def test_only_active_names_must_be_unique_in_the_database(self):
         _ = self.delete()
-        _ = Company.objects.create(user_owner=self.user, name="ACME")  # allowed
+        _ = Company.objects.create(name="ACME")  # allowed
         with self.assertRaises(IntegrityError), transaction.atomic():
-            _ = Company.objects.create(user_owner=self.user, name="Acme")
+            _ = Company.objects.create(name="Acme")
 
-    def test_delete_requires_post_login_and_ownership(self):
+    def test_delete_requires_post_login_and_staff(self):
         url = reverse("tracker:company_delete", args=[self.acme.id])
         self.assertEqual(self.client.get(url).status_code, 405)
         self.client.force_login(User.objects.create_user("bob@example.com", "x"))
-        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertEqual(self.client.post(url).status_code, 403)
         self.client.logout()
         self.assertRedirects(
             self.client.post(url), f"{reverse('tracker:login')}?next={url}"
@@ -103,10 +106,14 @@ class JobSoftDeleteTests(TestCase):
     @override
     def setUpTestData(cls) -> None:
         cls.user = User.objects.create_user("ada@example.com", "x")
-        cls.acme = Company.objects.create(user_owner=cls.user, name="Acme")
-        cls.job = Job.objects.create(company=cls.acme, title="Backend Engineer")
+        cls.acme = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(
+            user_owner=cls.user, company=cls.acme, title="Backend Engineer"
+        )
         _ = Application.objects.create(job=cls.job)
-        _ = Job.objects.create(company=cls.acme, title="Data Engineer")
+        _ = Job.objects.create(
+            user_owner=cls.user, company=cls.acme, title="Data Engineer"
+        )
 
     @override
     def setUp(self) -> None:
@@ -165,8 +172,10 @@ class SkillSoftDeleteTests(TestCase):
         cls.staff = User.objects.create_user("staff@example.com", "x", is_staff=True)
         cls.python = Skill.objects.create(name="Python")
         cls.docker = Skill.objects.create(name="Docker")
-        company = Company.objects.create(user_owner=cls.staff, name="Acme")
-        cls.job = Job.objects.create(company=company, title="Backend Engineer")
+        company = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(
+            user_owner=cls.staff, company=company, title="Backend Engineer"
+        )
         cls.job.skills.set([cls.python, cls.docker])
 
     @override
@@ -237,8 +246,10 @@ class SkillSoftDeleteTests(TestCase):
 class DeleteButtonPlacementTests(TestCase):
     def test_delete_button_sits_in_the_edit_forms_button_row(self):
         staff = User.objects.create_user("staff@example.com", "x", is_staff=True)
-        company = Company.objects.create(user_owner=staff, name="Acme")
-        job = Job.objects.create(company=company, title="Backend Engineer")
+        company = Company.objects.create(name="Acme")
+        job = Job.objects.create(
+            user_owner=staff, company=company, title="Backend Engineer"
+        )
         skill = Skill.objects.create(name="Python")
         self.client.force_login(staff)
         for url, delete_url in [

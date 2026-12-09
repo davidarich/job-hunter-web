@@ -35,7 +35,7 @@ from django.http import QueryDict
 from accounts.models import User
 
 from .models import Application, ApplicationStatusChange, Company, Job
-from .ownership import applications_for, companies_for, jobs_for
+from .ownership import active_companies, applications_for, jobs_for
 from .paging import DEFAULT_PAGE_SIZE, parse_per_page
 from .status import NOT_APPLIED_LABEL, STATUS_ORDER, status_label, status_slot
 
@@ -200,7 +200,14 @@ def sort_columns(filters: JobFilters) -> list[SortColumn]:
 
 
 def company_options(user: User) -> QuerySet[Company]:
-    return companies_for(user).only("id", "name").order_by("name")
+    """The companies `user` has jobs at, for the jobs page's company filter."""
+    return (
+        active_companies()
+        .filter(jobs__user_owner=user)
+        .distinct()
+        .only("id", "name")
+        .order_by("name")
+    )
 
 
 # --- Kanban board -----------------------------------------------------------

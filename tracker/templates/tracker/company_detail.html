@@ -5,7 +5,7 @@
 {% block breadcrumb %}<a href="{% url 'tracker:companies' %}" class="text-ink-muted transition hover:text-ink">Companies</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>{{ company.name }}{% endblock %}
 
 {% block content %}
-{# One of the user's companies, with its jobs (tracker.views.company_detail). #}
+{# A shared company, with the user's own contacts and jobs (tracker.views.company_detail). #}
 <div class="max-w-4xl">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="min-w-0">
@@ -14,10 +14,12 @@
         <p class="mt-2"><span class="rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-muted">Staffing agency</span></p>
       {% endif %}
     </div>
-    <a href="{% url 'tracker:company_edit' company.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-      {% include "partials/icon.html" with name="pencil" %}
-      Edit company
-    </a>
+    {% if user.is_staff %}
+      <a href="{% url 'tracker:company_edit' company.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {% include "partials/icon.html" with name="pencil" %}
+        Edit company
+      </a>
+    {% endif %}
   </div>
 
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="details-title">
@@ -53,7 +55,7 @@
   <section id="contacts" class="mt-6 scroll-mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="contacts-title">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-baseline gap-2">
-        <h2 id="contacts-title" class="text-base font-semibold text-ink">Contacts</h2>
+        <h2 id="contacts-title" class="text-base font-semibold text-ink">Your contacts</h2>
         <p class="text-xs text-ink-faint">{{ contacts|length }} contact{{ contacts|length|pluralize }}</p>
       </div>
       <a href="{% url 'tracker:contact_add' company.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
@@ -91,7 +93,7 @@
 
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="company-jobs-title">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="company-jobs-title" class="text-base font-semibold text-ink">Jobs</h2>
+      <h2 id="company-jobs-title" class="text-base font-semibold text-ink">Your jobs</h2>
       <p class="text-xs text-ink-faint">{{ company_jobs|length }} job{{ company_jobs|length|pluralize }}</p>
     </div>
     {% if company_jobs %}

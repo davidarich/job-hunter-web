@@ -102,7 +102,8 @@ class JobDetailTests(TestCase):
     def test_other_users_and_deleted_jobs_are_404(self):
         bob = User.objects.create_user("bob@example.com", "x")
         theirs = Job.objects.create(
-            company=Company.objects.create(user_owner=bob, name="Bob Co"),
+            user_owner=bob,
+            company=Company.objects.create(name="Bob Co"),
             title="Theirs",
         )
         self.assertEqual(self.client.get(self.url(theirs)).status_code, 404)
