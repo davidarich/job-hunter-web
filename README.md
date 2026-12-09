@@ -138,6 +138,20 @@ job a mix of them. Skills belong to no user, so they're only created once and
 | `--clear`      | Delete that user's contacts, jobs, applications and cover letters first; the shared companies and other users' data are kept (asks to confirm; add `--noinput` to skip) |
 | `--force`      | Run even when `DEBUG` is off (refused by default, to protect production data)                                                                            |
 
+### Importing companies
+
+To add companies and their careers pages from a CSV file with `Company Name`
+and `Career Page URL` columns:
+
+```powershell
+python manage.py import_companies companies.csv --dry-run  # report only
+python manage.py import_companies companies.csv
+```
+
+Names match ignoring case, so it's safe to run again. A company that already
+exists only gets a careers page if it has none, deleted companies stay deleted,
+and rows that fail validation are listed and skipped.
+
 ### Users and data
 
 Each user has their own private data. Jobs, contacts and uploaded files belong
