@@ -7,8 +7,7 @@ is meant for superusers, and this keeps staff access granted by mistake from
 exposing other people's data.
 """
 
-from collections.abc import Sequence
-from typing import cast, override
+from typing import Any, cast, override
 
 from django.contrib import admin
 from django.contrib.admin.options import BaseModelAdmin
@@ -49,9 +48,9 @@ class OwnershipMixin[M: Model](BaseModelAdmin[M]):
     @override
     def get_field_queryset(
         self,
-        db: None,
-        db_field: RelatedField[object, object],
-        request: HttpRequest | None,
+        db: str | None,
+        db_field: RelatedField[Any, Any],  # pyright: ignore[reportExplicitAny]
+        request: HttpRequest,
     ) -> ChoiceQuerySet | None:
         """Foreign key choices: only the user's own records (and themselves as owner).
 
@@ -59,7 +58,7 @@ class OwnershipMixin[M: Model](BaseModelAdmin[M]):
         foreign key is missing from SCOPED_CHOICE_MODELS.
         """
         default = super().get_field_queryset(db, db_field, request)
-        if request is None or request_user(request).is_superuser:
+        if request_user(request).is_superuser:
             return default
         user = request_user(request)
         related = db_field.related_model
@@ -72,28 +71,32 @@ class OwnershipMixin[M: Model](BaseModelAdmin[M]):
         return default
 
 
-class OwnedModelAdmin[M: Model](OwnershipMixin[M], admin.ModelAdmin[M]):
+class OwnedModelAdmin[M: Model](  # pyright: ignore[reportUnsafeMultipleInheritance]
+    OwnershipMixin[M], admin.ModelAdmin[M]
+):
     @admin.display(description="User owner", ordering=OWNER_EMAIL)
     def user_owner_column(self, obj: M) -> str:
         """The owner's email, annotated by get_queryset for superusers."""
         return cast(str, getattr(obj, OWNER_EMAIL, ""))
 
     @override
-    def get_list_display(self, request: HttpRequest) -> Sequence[str]:
+    def get_list_display(self, request: HttpRequest):
         columns = super().get_list_display(request)
         if request_user(request).is_superuser:
             return [*columns, "user_owner_column"]
         return columns
 
     @override
-    def get_list_filter(self, request: HttpRequest) -> Sequence[str]:
+    def get_list_filter(self, request: HttpRequest):
         filters = super().get_list_filter(request)
         if request_user(request).is_superuser:
             return [*filters, OWNER_PATHS[self.model]]
         return filters
 
     @override
-    def get_changeform_initial_data(self, request: HttpRequest) -> dict[str, str]:
+    def get_changeform_initial_data(
+        self, request: HttpRequest
+    ) -> dict[str, str | list[str]]:
         """New jobs, contacts and files are owned by whoever adds them, by default."""
         initial = super().get_changeform_initial_data(request)
         if OWNER_PATHS[self.model] == "user_owner":
@@ -101,9 +104,13 @@ class OwnedModelAdmin[M: Model](OwnershipMixin[M], admin.ModelAdmin[M]):
         return initial
 
 
-class OwnedTabularInline[M: Model](OwnershipMixin[M], admin.TabularInline[M]):
+class OwnedTabularInline[M: Model, P: Model](  # pyright: ignore[reportUnsafeMultipleInheritance]
+    OwnershipMixin[M], admin.TabularInline[M, P]
+):
     pass
 
 
-class OwnedStackedInline[M: Model](OwnershipMixin[M], admin.StackedInline[M]):
+class OwnedStackedInline[M: Model, P: Model](  # pyright: ignore[reportUnsafeMultipleInheritance]
+    OwnershipMixin[M], admin.StackedInline[M, P]
+):
     pass

@@ -16,7 +16,7 @@ from .models import User
 
 
 @final
-class EmailAuthenticationForm(AuthenticationForm):
+class EmailAuthenticationForm(AuthenticationForm):  # pyright: ignore[reportMissingTypeArgument] (not subscriptable at runtime)
     """The login form, asking for an email address instead of a username.
 
     The field keeps the name "username", which Django's login view and
@@ -27,7 +27,7 @@ class EmailAuthenticationForm(AuthenticationForm):
         label="Email",
         widget=forms.EmailInput(attrs={"autofocus": True, "autocomplete": "email"}),
     )
-    error_messages: dict[str, str] = {  # noqa: RUF012 (Django's API)
+    error_messages: dict[str, str] = {  # noqa: RUF012 (Django's API)  # pyright: ignore[reportIncompatibleVariableOverride]
         "invalid_login": (
             "Please enter a correct email and password. Note that the password is case-sensitive."
         ),
@@ -36,32 +36,32 @@ class EmailAuthenticationForm(AuthenticationForm):
 
 
 @final
-class UserCreationAdminForm(UserCreationForm):
+class UserCreationAdminForm(UserCreationForm):  # pyright: ignore[reportMissingTypeArgument] (not subscriptable at runtime)
     """The admin's "Add user" form, for a user identified by email."""
 
     @final
-    class Meta:
-        model = User
-        fields: ClassVar[list[str]] = [
+    class Meta(UserCreationForm.Meta):
+        model: ClassVar[type[User]] = User
+        fields: ClassVar[tuple[str, ...]] = (
             "email",
             "first_name",
             "middle_name",
             "last_name",
             "preferred_name",
             "phone_number",
-        ]
+        )
 
 
 @final
 class UserChangeAdminForm(UserChangeForm):
     @final
-    class Meta:
-        model = User
-        fields = "__all__"
+    class Meta(UserChangeForm.Meta):
+        model: ClassVar[type[User]] = User
+        fields: ClassVar[str] = "__all__"
 
 
 @final
-class ProfileForm(forms.ModelForm):
+class ProfileForm(forms.ModelForm[User]):
     """A user editing their own details (not their email or password)."""
 
     @final

@@ -273,6 +273,7 @@ class Application(models.Model):
     @override
     def save(
         self,
+        *,
         force_insert: bool = False,
         force_update: bool = False,
         using: str | None = None,

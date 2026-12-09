@@ -41,7 +41,6 @@ from .models import (
     CreationSource,
     File,
     Job,
-    Skill,
 )
 from .ownership import (
     active_companies,
@@ -146,8 +145,8 @@ def job_add(request: HttpRequest) -> HttpResponse:
     user = request_user(request)
     form = make_job_form(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        cast(Job, form.instance).user_owner = user
-        job = cast(Job, form.save())
+        form.instance.user_owner = user
+        job = form.save()
         messages.success(request, f"Added {job.title} at {job.company.name}.")
         return redirect("tracker:jobs")
     return render(
@@ -193,7 +192,7 @@ def job_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     original_title = job.title
     form = make_job_form(request.POST or None, job)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        _ = form.save()
         messages.success(request, f"Saved {job.title} at {job.company.name}.")
         return redirect("tracker:job_detail", pk=job.id)
     return render(
@@ -273,7 +272,7 @@ def company_add(request: HttpRequest) -> HttpResponse:
     _ = require_staff(request)
     form = CompanyForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        company = cast(Company, form.save())
+        company = form.save()
         messages.success(request, f"Added {company.name}.")
         return redirect("tracker:companies")
     return render(
@@ -317,7 +316,7 @@ def contact_form_page(
     user = request_user(request)
     form = ContactForm(request.POST or None, instance=contact)
     if request.method == "POST" and form.is_valid():
-        saved = cast(Contact, form.save(commit=False))
+        saved = form.save(commit=False)
         saved.company = company
         saved.user_owner = user
         saved.save()
@@ -380,7 +379,7 @@ def company_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     original_name = company.name
     form = CompanyForm(request.POST or None, instance=company)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        _ = form.save()
         messages.success(request, f"Saved {company.name}.")
         return redirect("tracker:company_detail", pk=company.id)
     return render(
@@ -432,7 +431,7 @@ def skill_add(request: HttpRequest) -> HttpResponse:
     _ = require_staff(request)
     form = SkillForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        skill = cast(Skill, form.save())
+        skill = form.save()
         messages.success(request, f"Added {skill.name}.")
         return redirect("tracker:skills")
     return render(
@@ -455,7 +454,7 @@ def skill_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     original_name = skill.name
     form = SkillForm(request.POST or None, instance=skill)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        _ = form.save()
         messages.success(request, f"Saved {skill.name}.")
         return redirect("tracker:skills")
     return render(

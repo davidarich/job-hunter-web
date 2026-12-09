@@ -41,7 +41,7 @@ def profile(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         form = ProfileForm(request.POST, instance=user)
         if form.is_valid():
-            form.save()
+            _ = form.save()
             messages.success(request, "Your profile has been updated.")
             # Redirect after a successful POST so a refresh doesn't resubmit it.
             return redirect("accounts:profile")

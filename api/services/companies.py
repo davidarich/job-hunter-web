@@ -74,7 +74,7 @@ def save_company(company: Company, data: dict[str, str]) -> Company:
     form = CompanyForm(form_data(data), instance=company)
     if not form.is_valid():
         raise FieldErrors(form_errors(form))
-    return cast(Company, form.save())
+    return form.save()
 
 
 def list_companies(user: User, params: SearchParams) -> Page[CompanyOut]:

@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import QuerySet
@@ -27,6 +26,7 @@ from accounts.models import User
 from .forms import (
     CertificationForm,
     EducationForm,
+    ResumeEntryForm,
     ResumeSkillsForm,
     ResumeSummaryForm,
     WorkExperienceForm,
@@ -43,6 +43,7 @@ from .ownership import (
 )
 from .undo import offer_undo
 
+type EntryModel = WorkExperience | Education | Certification
 type EntryQuerySet = (
     QuerySet[WorkExperience] | QuerySet[Education] | QuerySet[Certification]
 )
@@ -55,7 +56,7 @@ class ResumeSection:
     slug: str  # in URLs, and the section's anchor on the Resume page
     heading: str
     noun: str  # one entry, e.g. "position"
-    form_class: type[forms.ModelForm]
+    form_class: type[ResumeEntryForm]
     entries: Callable[[User], EntryQuerySet]  # the user's entries
     deleted: Callable[[User], EntryQuerySet]  # the user's soft-deleted entries
 
@@ -109,7 +110,7 @@ def section_or_404(slug: str) -> ResumeSection:
 
 def entry_or_404(
     section: ResumeSection, request: HttpRequest, pk: uuid.UUID
-) -> ResumeEntry:
+) -> EntryModel:
     """One of the user's entries in `section`; anyone else's is a 404."""
     entry = section.entries(request_user(request)).filter(pk=pk).first()
     if entry is None:
@@ -171,10 +172,10 @@ def resume_file(request: HttpRequest) -> FileResponse:
 
 
 def entry_form_page(
-    request: HttpRequest, section: ResumeSection, entry: ResumeEntry | None
+    request: HttpRequest, section: ResumeSection, entry: EntryModel | None
 ) -> HttpResponse:
     """Add (entry is None) or edit one of the user's entries in `section`."""
-    form = section.form_class(request.POST or None, instance=entry)
+    form = section.form_class(request.POST or None, instance=entry)  # pyright: ignore[reportArgumentType] (a section's form class and entries match)
     if request.method == "POST" and form.is_valid():
         saved = cast(ResumeEntry, form.save(commit=False))
         saved.user_owner = request_user(request)

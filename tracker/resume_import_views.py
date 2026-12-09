@@ -13,7 +13,6 @@ from datetime import date
 from pathlib import PurePath
 from typing import cast
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
@@ -32,6 +31,7 @@ from accounts.models import User
 from .forms import (
     CertificationForm,
     EducationForm,
+    ResumeEntryForm,
     ResumeUploadForm,
     WorkExperienceForm,
 )
@@ -103,7 +103,7 @@ class ReviewItem:
     """One parsed entry on the review page."""
 
     prefix: str
-    form: forms.ModelForm
+    form: ResumeEntryForm
     include: bool
     uncertain: bool
     duplicate: bool
@@ -144,7 +144,7 @@ def certification_initial(entry: CertificationEntry) -> Initial:
 
 
 def review_item(
-    form_class: type[forms.ModelForm],
+    form_class: type[ResumeEntryForm],
     prefix: str,
     initial: Initial,
     uncertain: bool,
@@ -161,8 +161,8 @@ def review_item(
             initial = {name: data.get(f"{prefix}-{name}", "") for name in initial}
         form = form_class(prefix=prefix, initial=initial)
     for field in form.fields.values():
-        if "autofocus" in field.widget.attrs:  # many forms share the page
-            del field.widget.attrs["autofocus"]
+        if "autofocus" in field.widget.attrs:  # pyright: ignore[reportAny] (many forms share the page)
+            del field.widget.attrs["autofocus"]  # pyright: ignore[reportAny]
     return ReviewItem(prefix, form, include, uncertain, duplicate)
 
 

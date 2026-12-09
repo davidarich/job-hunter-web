@@ -100,11 +100,10 @@ class JobToolTests(McpTestCase):
             message = self.error(
                 "create_job", job={"title": "SRE", "company_name": "Globex"}
             )
-            self.assertIn(
-                "- company_name: Unknown company: Globex. "
-                "Only staff can add companies.",
-                message,
+            expected = (
+                "- company_name: Unknown company: Globex. Only staff can add companies."
             )
+            self.assertIn(expected, message)
         self.assertFalse(Company.objects.filter(name="Globex").exists())
 
     def test_invalid_fields_are_a_tool_error_listing_them(self):

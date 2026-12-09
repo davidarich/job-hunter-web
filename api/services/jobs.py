@@ -198,12 +198,12 @@ def save_job(
     `user` and marked with `source`."""
     form = make_job_form(form_data(data), job)
     if job is None:
-        cast(Job, form.instance).user_owner = user
+        form.instance.user_owner = user
         if source is not None:
-            cast(Job, form.instance).creation_source = source
+            form.instance.creation_source = source
     if not form.is_valid():
         raise FieldErrors(form_errors(form))
-    return cast(Job, form.save())
+    return form.save()
 
 
 def list_jobs(user: User, params: JobParams) -> Page[JobOut]:

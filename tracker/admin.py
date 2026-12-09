@@ -46,7 +46,7 @@ class ContactAdmin(OwnedModelAdmin[Contact]):
 
 
 @final
-class ApplicationInline(OwnedTabularInline[Application]):
+class ApplicationInline(OwnedTabularInline[Application, Job]):
     model = Application
     extra = 0
     fields = ["status"]
@@ -81,14 +81,14 @@ class JobAdmin(OwnedModelAdmin[Job]):
 
 
 @final
-class CoverLetterInline(OwnedStackedInline[CoverLetter]):
+class CoverLetterInline(OwnedStackedInline[CoverLetter, Application]):
     model = CoverLetter
     extra = 0
     fields = ["contents"]
 
 
 @final
-class StatusChangeInline(OwnedTabularInline[ApplicationStatusChange]):
+class StatusChangeInline(OwnedTabularInline[ApplicationStatusChange, Application]):
     """Read-only status history; entries are recorded by Application.save()."""
 
     model = ApplicationStatusChange

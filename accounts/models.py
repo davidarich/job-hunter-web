@@ -105,14 +105,14 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     # A custom manager always "overrides" Model.objects in the stubs (Django's
     # documented pattern for custom users).
-    objects: ClassVar[UserManager] = UserManager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[UserManager] = UserManager()
 
     EMAIL_FIELD: ClassVar[str] = "email"
     USERNAME_FIELD: ClassVar[str] = "email"
     # Asked for by `createsuperuser`, besides the email and password.
     REQUIRED_FIELDS: list[str] = ["first_name", "last_name", "phone_number"]
 
-    class Meta:
+    class Meta(AbstractBaseUser.Meta, PermissionsMixin.Meta):
         ordering: ClassVar[list[str]] = ["email"]
 
     @override

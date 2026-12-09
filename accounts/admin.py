@@ -82,7 +82,7 @@ class UserAdmin(BaseUserAdmin):
 
 
 @final
-class ApiTokenInline(admin.TabularInline[ApiToken]):
+class ApiTokenInline(admin.TabularInline[ApiToken, User]):
     model = ApiToken
     fields = ("kind", "prefix", "created_at", "expires_at", "used_at")
     readonly_fields = fields

@@ -33,7 +33,7 @@ class PostingURLField(forms.URLField):
 
 
 @final
-class CompanyForm(forms.ModelForm):
+class CompanyForm(forms.ModelForm[Company]):
     """A shared company (staff only)."""
 
     @final
@@ -64,14 +64,14 @@ class CompanyForm(forms.ModelForm):
     def clean_name(self) -> str:
         """Company names are unique ignoring case (excluding the company being edited)."""
         name = cast(str, self.cleaned_data["name"]).strip()
-        company = cast(Company, self.instance)
+        company = self.instance
         if active_companies().filter(name__iexact=name).exclude(id=company.id).exists():
             raise ValidationError("A company with this name already exists.")
         return name
 
 
 @final
-class ContactForm(forms.ModelForm):
+class ContactForm(forms.ModelForm[Contact]):
     """A contact at a company; the company and owner are set by the view."""
 
     @final
@@ -93,7 +93,7 @@ class ContactForm(forms.ModelForm):
 
 
 @final
-class JobForm(forms.ModelForm):
+class JobForm(forms.ModelForm[Job]):
     """A job at a company; make it with make_job_form()."""
 
     @final
@@ -150,10 +150,10 @@ def make_job_form(data: QueryDict | None, job: Job | None = None) -> JobForm:
     the active shared companies. The owner isn't a form field: callers set
     `user_owner` on new jobs."""
     form = JobForm(data, instance=job)
-    company = cast(forms.ModelChoiceField, form.fields["company"])
+    company = cast(forms.ModelChoiceField[Company], form.fields["company"])
     company.queryset = active_companies().order_by("name")
     company.empty_label = "Choose a company"
-    skills = cast(forms.ModelMultipleChoiceField, form.fields["skills"])
+    skills = cast(forms.ModelMultipleChoiceField[Skill], form.fields["skills"])
     skills.queryset = active_skills().order_by(Lower("name"))  # ignoring case
     workplace = cast(forms.ChoiceField, form.fields["workplace_type"])
     workplace.choices = [("", "Not specified"), *Job.WorkplaceType.choices]
@@ -161,7 +161,7 @@ def make_job_form(data: QueryDict | None, job: Job | None = None) -> JobForm:
 
 
 @final
-class SkillForm(forms.ModelForm):
+class SkillForm(forms.ModelForm[Skill]):
     """A shared skill (staff only)."""
 
     @final
@@ -179,7 +179,7 @@ class SkillForm(forms.ModelForm):
     def clean_name(self) -> str:
         """Skill names are unique ignoring case (excluding the skill being edited)."""
         name = cast(str, self.cleaned_data["name"]).strip()
-        skill = cast(Skill, self.instance)
+        skill = self.instance
         if active_skills().filter(name__iexact=name).exclude(id=skill.id).exists():
             raise ValidationError("A skill with this name already exists.")
         return name
@@ -232,7 +232,7 @@ def textarea(rows: int = 5) -> forms.Textarea:
 
 
 @final
-class ResumeSummaryForm(forms.ModelForm):
+class ResumeSummaryForm(forms.ModelForm[Resume]):
     @final
     class Meta:
         model = Resume
@@ -244,7 +244,7 @@ class ResumeSummaryForm(forms.ModelForm):
 
 
 @final
-class ResumeSkillsForm(forms.ModelForm):
+class ResumeSkillsForm(forms.ModelForm[Resume]):
     """The resume's skills, picked from the shared list."""
 
     @final
@@ -265,12 +265,12 @@ class ResumeSkillsForm(forms.ModelForm):
         self, data: QueryDict | None = None, instance: Resume | None = None
     ) -> None:
         super().__init__(data, instance=instance)
-        skills = cast(forms.ModelMultipleChoiceField, self.fields["skills"])
+        skills = cast(forms.ModelMultipleChoiceField[Skill], self.fields["skills"])
         skills.queryset = active_skills().order_by(Lower("name"))  # ignoring case
 
 
 @final
-class WorkExperienceForm(forms.ModelForm):
+class WorkExperienceForm(forms.ModelForm[WorkExperience]):
     # Shown full width on the entry form (text areas always are).
     wide_fields: ClassVar[frozenset[str]] = frozenset({"location"})
 
@@ -303,7 +303,7 @@ class WorkExperienceForm(forms.ModelForm):
 
 
 @final
-class EducationForm(forms.ModelForm):
+class EducationForm(forms.ModelForm[Education]):
     wide_fields: ClassVar[frozenset[str]] = frozenset({"institution", "in_progress"})
 
     @final
@@ -345,7 +345,7 @@ class EducationForm(forms.ModelForm):
 
 
 @final
-class CertificationForm(forms.ModelForm):
+class CertificationForm(forms.ModelForm[Certification]):
     wide_fields: ClassVar[frozenset[str]] = frozenset({"in_progress"})
 
     @final
@@ -380,3 +380,6 @@ class CertificationForm(forms.ModelForm):
             ),
             "credential_url": forms.URLInput(attrs={"placeholder": "https://"}),
         }
+
+
+type ResumeEntryForm = WorkExperienceForm | EducationForm | CertificationForm

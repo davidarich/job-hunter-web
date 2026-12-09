@@ -47,7 +47,7 @@ def save_skill(data: dict[str, str], skill: Skill | None = None) -> Skill:
     form = SkillForm(form_data(data), instance=skill)
     if not form.is_valid():
         raise FieldErrors(form_errors(form))
-    return cast(Skill, form.save())
+    return form.save()
 
 
 def list_skills(params: SearchParams) -> Page[SkillOut]:
