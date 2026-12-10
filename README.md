@@ -34,6 +34,8 @@ Job application tracker written in Python using the Django framework.
 - **Shared companies list** with search and paging, managed by staff from the
   app's Admin section (like skills), and a page for each company with its
   details, mission statement, and your own contacts and jobs there.
+- **CSV import** for staff, with a step to match the file's columns to the
+  company fields.
 - **Contacts** at each company, private to the user who added them, with
   email, phone and LinkedIn profile.
 
@@ -145,17 +147,22 @@ job a mix of them. Skills belong to no user, so they're only created once and
 
 ### Importing companies
 
-To add companies and their careers pages from a CSV file with `Company Name`
-and `Career Page URL` columns:
+Staff can use **Import companies** on the Companies page: upload a `.csv` file
+(up to 1 MB and 2,000 rows) with a header row, choose which column fills each
+field, and import. Only the name is required. Staffing agency cells are
+`yes`/`true`/`1` or `no`/`false`/`0`/blank.
+
+From the command line, companies and their careers pages can be added from a
+CSV file with `Company Name` and `Career Page URL` columns:
 
 ```powershell
 python manage.py import_companies companies.csv --dry-run  # report only
 python manage.py import_companies companies.csv
 ```
 
-Names match ignoring case, so it's safe to run again. A company that already
-exists only gets a careers page if it has none, deleted companies stay deleted,
-and rows that fail validation are listed and skipped.
+Either way, names match ignoring case, so it's safe to run again. A company that
+already exists only has its blank fields filled in, deleted companies stay
+deleted, and rows that fail validation are listed and skipped.
 
 ### Users and data
 

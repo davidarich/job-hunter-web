@@ -8,9 +8,7 @@ from typing import final, override
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
-from ...forms import CompanyForm
-from ...models import Company
-from ...ownership import active_companies
+from ...company_import import Outcome, import_company
 
 NAME_COLUMN = "Company Name"
 URL_COLUMN = "Career Page URL"
@@ -42,7 +40,12 @@ class Command(BaseCommand):
         counts: Counter[str] = Counter()
         with transaction.atomic():
             for line, name, url in rows:
-                counts[self.import_company(line, name, url)] += 1
+                result = import_company({"name": name, "careers_url": url})
+                counts[result.outcome] += 1
+                if result.outcome == Outcome.INVALID:
+                    self.stderr.write(
+                        f"Line {line} ({name!r}) skipped. {result.problems}"
+                    )
             if dry_run:
                 transaction.set_rollback(True)
 
@@ -75,37 +78,3 @@ class Command(BaseCommand):
                 ]
         except (OSError, UnicodeDecodeError, csv.Error) as error:
             raise CommandError(f"Can't read {path}: {error}") from error
-
-    def import_company(self, line: int, name: str, url: str) -> str:
-        """Add or complete one company, and say which of the counts it belongs in."""
-        company = active_companies().filter(name__iexact=name).first()
-        if company is None:
-            if Company.objects.filter(name__iexact=name, is_deleted=True).exists():
-                return "deleted"
-            outcome, instance = "added", Company()
-            data = {"name": name, "careers_url": url}
-        else:
-            if company.careers_url or not url:
-                return "unchanged"
-            outcome, instance = "updated", company
-            data = {
-                "name": company.name,
-                "website": company.website,
-                "careers_url": url,
-                "mission_statement": company.mission_statement,
-                "is_staffing_agency": "true" if company.is_staffing_agency else "",
-            }
-
-        # The app's own form, so imported values pass the same checks.
-        form = CompanyForm(data, instance=instance)
-        if not form.is_valid():
-            problems = "; ".join(
-                f"{field}: {message}"
-                for field, errors in form.errors.as_data().items()
-                for error in errors
-                for message in error.messages
-            )
-            self.stderr.write(f"Line {line} ({name!r}) skipped. {problems}")
-            return "invalid"
-        _ = form.save()
-        return outcome

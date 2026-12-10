@@ -1,0 +1,61 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Review import · Job Tracker{% endblock %}
+{% block breadcrumb %}<a href="{% url 'tracker:companies' %}" class="text-ink-muted transition hover:text-ink">Companies</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>Review import{% endblock %}
+
+{% block content %}
+{# Match the file's columns to fields (tracker.company_import_views.company_import_review). #}
+<div class="max-w-4xl">
+  <h1 class="text-2xl font-semibold tracking-tight">Review import</h1>
+  <p class="mt-1 text-sm text-ink-muted">Choose the column that fills each field. Only the name is required. Companies that already exist only have their blank fields filled in.</p>
+
+  <form method="post" action="{% url 'tracker:company_import_review' %}" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="upload" value="{{ upload_id }}">
+
+    <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="import-columns-title">
+      <h2 id="import-columns-title" class="text-base font-semibold text-ink">Columns</h2>
+      <div class="mt-4 grid gap-5 sm:grid-cols-2">
+        {% for field in form %}
+          <div class="form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="font-normal text-ink-faint">(optional)</span>{% endif %}</label>
+            {{ field }}
+            {% if field.name == "is_staffing_agency" %}<p class="mt-1.5 text-xs text-ink-faint">Values must be yes/true/1 or no/false/0, or blank for no.</p>{% endif %}
+            {{ field.errors }}
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="import-preview-title">
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 id="import-preview-title" class="text-base font-semibold text-ink">Preview</h2>
+        <p class="text-xs text-ink-faint">First {{ preview|length }} of {{ total_rows }} row{{ total_rows|pluralize }}</p>
+      </div>
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-line text-xs text-ink-faint">
+              {% for header in headers %}<th scope="col" class="py-2.5 pr-4 font-medium">{{ header|default:"(no heading)" }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in preview %}
+              <tr class="border-b border-line/60 last:border-0">
+                {% for cell in row %}<td class="max-w-60 truncate py-2.5 pr-4 text-ink-muted">{{ cell }}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="mt-8 flex items-center gap-3">
+      <button type="submit" class="cursor-pointer rounded-xl bg-linear-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        Import {{ total_rows }} row{{ total_rows|pluralize }}
+      </button>
+      <a href="{% url 'tracker:company_import' %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Choose another file</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -79,6 +79,82 @@ class CompanyForm(forms.ModelForm[Company]):
         return name
 
 
+MAX_CSV_UPLOAD_BYTES = 1024 * 1024
+
+
+@final
+class CompanyImportUploadForm(forms.Form):
+    """A CSV file of companies. cleaned_data["file"] is its bytes."""
+
+    file = forms.FileField(
+        label="CSV file",
+        widget=forms.FileInput(attrs={"accept": ".csv,text/csv"}),
+    )
+
+    def clean_file(self) -> bytes:
+        upload = cast(UploadedFile, self.cleaned_data["file"])
+        if (upload.size or 0) > MAX_CSV_UPLOAD_BYTES:
+            raise ValidationError("This file is too big. Upload a CSV of up to 1 MB.")
+        if not (upload.name or "").lower().endswith(".csv"):
+            raise ValidationError("Upload a .csv file.")
+        return b"".join(upload.chunks())
+
+
+@final
+class CompanyImportMappingForm(forms.Form):
+    """Which column of an uploaded CSV file fills each company field."""
+
+    def __init__(
+        self,
+        data: QueryDict | None = None,
+        *,
+        headers: list[str],
+        initial: dict[str, int] | None = None,
+    ) -> None:
+        super().__init__(data, initial=initial)
+        choices = [
+            (
+                str(index),
+                # Tell apart columns with the same heading, or none.
+                f"{header} (column {index + 1})"
+                if header and headers.count(header) > 1
+                else header or f"Column {index + 1}",
+            )
+            for index, header in enumerate(headers)
+        ]
+        company_fields = CompanyForm.base_fields
+        for name in CompanyForm.Meta.fields:
+            required = name == "name"
+            blank = "Choose a column" if required else "Don't import"
+            self.fields[name] = forms.ChoiceField(
+                label=company_fields[name].label,
+                choices=[("", blank), *choices],
+                required=required,
+                error_messages={
+                    "required": "Choose the column that holds the company name."
+                },
+            )
+
+    @override
+    def clean(self) -> dict[str, object]:
+        data = cast(dict[str, object], super().clean())
+        used: set[object] = set()
+        for name in list(data):
+            column = data[name]
+            if column and column in used:
+                self.add_error(name, "This column is already used for another field.")
+            used.add(column)
+        return data
+
+    def columns(self) -> dict[str, int]:
+        """The chosen column of each mapped field, once valid."""
+        return {
+            name: int(column)
+            for name, column in cast(dict[str, str], self.cleaned_data).items()
+            if column
+        }
+
+
 @final
 class ContactForm(forms.ModelForm[Contact]):
     """A contact at a company; the company and owner are set by the view."""

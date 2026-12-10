@@ -10,10 +10,13 @@
     <p class="mt-1 text-sm text-ink-muted">The companies jobs can be at, shared by everyone. Job counts are your own jobs.</p>
   </div>
   {% if user.is_staff %}
-    <a href="{% url 'tracker:company_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-      {% include "partials/icon.html" with name="plus" %}
-      Add company
-    </a>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'tracker:company_import' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Import companies</a>
+      <a href="{% url 'tracker:company_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {% include "partials/icon.html" with name="plus" %}
+        Add company
+      </a>
+    </div>
   {% endif %}
 </div>
 
@@ -39,6 +42,7 @@
         {% include "partials/icon.html" with name="plus" %}
         Add your first company
       </a>
+        <a href="{% url 'tracker:company_import' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Import companies</a>
       {% endif %}
     </div>
   {% else %}

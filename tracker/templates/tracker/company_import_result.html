@@ -1,0 +1,51 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Import results · Job Tracker{% endblock %}
+{% block breadcrumb %}<a href="{% url 'tracker:companies' %}" class="text-ink-muted transition hover:text-ink">Companies</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>Import results{% endblock %}
+
+{% block content %}
+{# What an import did (tracker.company_import_views.company_import_result). #}
+<div class="max-w-4xl">
+  <h1 class="text-2xl font-semibold tracking-tight">Import results</h1>
+
+  <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+    {% for label, count in totals %}
+      <div class="rounded-2xl border border-line bg-panel p-4">
+        <dt class="text-xs text-ink-faint">{{ label }}</dt>
+        <dd class="mt-1 text-2xl font-semibold text-ink tabular-nums">{{ count }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+
+  {% if invalid %}
+    <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="import-invalid-title">
+      <h2 id="import-invalid-title" class="text-base font-semibold text-ink">Rows not imported</h2>
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-line text-xs text-ink-faint">
+              <th scope="col" class="py-2.5 pr-4 font-medium">Line</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Name</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Problem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in invalid %}
+              <tr class="border-b border-line/60 last:border-0">
+                <td class="py-2.5 pr-4 text-ink-faint tabular-nums">{{ row.line }}</td>
+                <td class="py-2.5 pr-4 text-ink">{{ row.name|default:"—"|truncatechars:60 }}</td>
+                <td class="py-2.5 pr-4 text-ink-muted">{{ row.problems }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  <div class="mt-8 flex items-center gap-3">
+    <a href="{% url 'tracker:companies' %}" class="cursor-pointer rounded-xl bg-linear-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">View companies</a>
+    <a href="{% url 'tracker:company_import' %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Import another file</a>
+  </div>
+</div>
+{% endblock %}

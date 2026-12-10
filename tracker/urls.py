@@ -4,7 +4,13 @@ from django.views.generic import RedirectView
 
 from accounts.forms import EmailAuthenticationForm
 
-from . import nav_views, resume_import_views, resume_views, views
+from . import (
+    company_import_views,
+    nav_views,
+    resume_import_views,
+    resume_views,
+    views,
+)
 
 app_name = "tracker"
 
@@ -103,6 +109,21 @@ urlpatterns = [
     path("companies/<uuid:pk>/restore/", views.company_restore, name="company_restore"),
     path("jobs/<uuid:pk>/restore/", views.job_restore, name="job_restore"),
     path("companies/new/", views.company_add, name="company_add"),
+    path(
+        "companies/import/",
+        company_import_views.company_import,
+        name="company_import",
+    ),
+    path(
+        "companies/import/review/",
+        company_import_views.company_import_review,
+        name="company_import_review",
+    ),
+    path(
+        "companies/import/result/",
+        company_import_views.company_import_result,
+        name="company_import_result",
+    ),
     path("companies/<uuid:pk>/", views.company_detail, name="company_detail"),
     path(
         "companies/<uuid:company_pk>/contacts/new/",
