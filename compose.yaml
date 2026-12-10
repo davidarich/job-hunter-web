@@ -40,6 +40,8 @@ services:
       DJANGO_MCP_RESOURCE_URL: ${DJANGO_MCP_RESOURCE_URL:-http://localhost:8002/mcp}
       # Reverse proxies in front of the containers (for rate limits).
       DJANGO_TRUSTED_PROXY_COUNT: ${DJANGO_TRUSTED_PROXY_COUNT:-0}
+      # Empty: the login cookie goes to this host only (see the README).
+      DJANGO_SESSION_COOKIE_DOMAIN: ${DJANGO_SESSION_COOKIE_DOMAIN:-}
     volumes:
       - job-hunter-web-data:/app/data
     depends_on:

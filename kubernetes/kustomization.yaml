@@ -66,6 +66,9 @@ configMapGenerator:
       # Add one for each further proxy or load balancer that adds to it.
       - DJANGO_BEHIND_HTTPS_PROXY=1
       - DJANGO_TRUSTED_PROXY_COUNT=1
+      # Empty: the login cookie goes to this host only. A parent domain shares it
+      # with every host under it (see the main README).
+      - DJANGO_SESSION_COOKIE_DOMAIN=
       # Browser origins of web-based MCP clients (comma-separated); none needed
       # for apps such as Claude Code.
       - DJANGO_MCP_ALLOWED_ORIGINS=

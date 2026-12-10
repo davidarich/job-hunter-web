@@ -188,6 +188,16 @@ if os.environ.get("DJANGO_BEHIND_HTTPS_PROXY", "0") == "1":
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+# Which hosts the login cookie is sent to. Unset: only the one the site is served
+# from. A parent domain (e.g. home.example.com) also sends it to every host under
+# that domain, so that another app there can use this login. Each of those hosts
+# can then read the cookie, so choose the narrowest domain that covers both.
+if cookie_domain := os.environ.get("DJANGO_SESSION_COOKIE_DOMAIN", "").strip():
+    SESSION_COOKIE_DOMAIN = cookie_domain
+    # Not the host-only cookie's name: a browser still holding that one would send
+    # both under the same name.
+    SESSION_COOKIE_NAME = "job_hunter_sso"
+
 
 # Error reports (emails to ADMINS, error trackers) leave out API tokens, as
 # well as the passwords and keys Django already hides.

@@ -486,6 +486,14 @@ The web app is the OAuth authorization server, as the MCP spec asks:
 | `DJANGO_MCP_ALLOWED_ORIGINS` | none                        | Comma-separated browser origins allowed to call the MCP server (web-based clients only)              |
 | `DJANGO_TRUSTED_PROXY_COUNT` | `0`                         | Reverse proxies in front of the app, so rate limits read the client's address from `X-Forwarded-For` |
 | `DJANGO_BEHIND_HTTPS_PROXY`  | `0`                         | `1` behind a proxy that terminates HTTPS: trusts its `X-Forwarded-Proto` and sends cookies over HTTPS only |
+| `DJANGO_SESSION_COOKIE_DOMAIN` | none (this host only)     | Also send the login cookie to every host under this domain, e.g. `home.example.com`, so another app there can use the login. See below |
+
+By default the login cookie goes only to the host the site is served from. Setting
+`DJANGO_SESSION_COOKIE_DOMAIN` shares it with every host under that domain, and any of
+them can then act as the logged-in user. Choose the narrowest domain that covers both
+sites: serving the other app from `importer.tracker.example.com` lets it be
+`tracker.example.com` rather than `example.com`. Setting or removing it logs everyone out.
+The other app needs `DJANGO_SHARED_LOGIN=1` and the same `DJANGO_SECRET_KEY`.
 
 All processes need the first two: the web app and the API (which serves the
 token endpoint too) check the `resource` clients send against them.
