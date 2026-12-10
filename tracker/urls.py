@@ -4,7 +4,7 @@ from django.views.generic import RedirectView
 
 from accounts.forms import EmailAuthenticationForm
 
-from . import resume_import_views, resume_views, views
+from . import nav_views, resume_import_views, resume_views, views
 
 app_name = "tracker"
 
@@ -51,6 +51,45 @@ urlpatterns = [
     path("skills/<uuid:pk>/restore/", views.skill_restore, name="skill_restore"),
     path("skills/<uuid:pk>/edit/", views.skill_edit, name="skill_edit"),
     path("skills/<uuid:pk>/delete/", views.skill_delete, name="skill_delete"),
+    path("links/<uuid:pk>/", nav_views.nav_link_view, name="nav_link"),
+    path("manage/nav-links/", nav_views.nav_links, name="nav_links"),
+    path("manage/nav-links/new/", nav_views.nav_link_add, name="nav_link_add"),
+    path(
+        "manage/nav-links/<uuid:pk>/edit/",
+        nav_views.nav_link_edit,
+        name="nav_link_edit",
+    ),
+    path(
+        "manage/nav-links/<uuid:pk>/delete/",
+        nav_views.nav_link_delete,
+        name="nav_link_delete",
+    ),
+    path(
+        "manage/nav-links/<uuid:pk>/restore/",
+        nav_views.nav_link_restore,
+        name="nav_link_restore",
+    ),
+    path("manage/nav-categories/", nav_views.nav_categories, name="nav_categories"),
+    path(
+        "manage/nav-categories/new/",
+        nav_views.nav_category_add,
+        name="nav_category_add",
+    ),
+    path(
+        "manage/nav-categories/<uuid:pk>/edit/",
+        nav_views.nav_category_edit,
+        name="nav_category_edit",
+    ),
+    path(
+        "manage/nav-categories/<uuid:pk>/delete/",
+        nav_views.nav_category_delete,
+        name="nav_category_delete",
+    ),
+    path(
+        "manage/nav-categories/<uuid:pk>/restore/",
+        nav_views.nav_category_restore,
+        name="nav_category_restore",
+    ),
     path("undo-delete/", views.undo_delete, name="undo_delete"),
     path("undo-status/", views.undo_status, name="undo_status"),
     path("recently-deleted/", views.recently_deleted, name="recently_deleted"),

@@ -1,0 +1,54 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}{{ heading }} · Job Tracker{% endblock %}
+{% block breadcrumb %}<a href="{% url 'tracker:nav_links' %}" class="text-ink-muted transition hover:text-ink">Nav links</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>{{ link_name|default:"Add link" }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl">
+  <h1 class="text-2xl font-semibold tracking-tight">{{ heading }}</h1>
+  {% if not link_name %}<p class="mt-1 text-sm text-ink-muted">A link in the side panel, shown to every user.</p>{% endif %}
+  {% if creation_source %}<p class="mt-1 text-sm text-ink-muted">Creation source: <span class="text-ink">{{ creation_source }}</span></p>{% endif %}
+
+  <form method="post" action="{{ action }}" class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <div class="mb-5 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-sm text-rose-200" role="alert">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="grid gap-y-8">
+      {% if not has_categories %}
+        <p class="text-sm text-ink-muted">A link needs a category. <a href="{% url 'tracker:nav_category_add' %}" class="text-ink underline underline-offset-2">Add a category</a> first.</p>
+      {% endif %}
+      {% include "partials/form_field.html" with field=form.name %}
+      {% include "partials/form_field.html" with field=form.url %}
+      {% include "partials/form_field.html" with field=form.category %}
+      {% include "partials/form_field.html" with field=form.link_type %}
+      {% include "partials/form_field.html" with field=form.order %}
+      {% include "partials/checkbox_field.html" with field=form.staff_only %}
+    </div>
+
+    <div class="mt-8 flex items-center gap-3">
+      <button type="submit" class="cursor-pointer rounded-xl bg-linear-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {{ submit_label }}
+      </button>
+      <a href="{% url 'tracker:nav_links' %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Cancel</a>
+      {% if delete_action %}
+        <button type="submit" form="delete-form" class="ml-auto inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 px-3.5 py-2 text-sm font-medium text-rose-300 transition hover:bg-danger/10 focus-visible:ring-4 focus-visible:ring-danger/30 focus-visible:outline-none">
+          {% include "partials/icon.html" with name="trash" %}
+          Delete link
+        </button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if delete_action %}
+    {# Submitted by the Delete button in the form's button row (form="delete-form"). #}
+    <form id="delete-form" method="post" action="{{ delete_action }}" data-confirm="Delete {{ link_name }}? It will be removed from the side panel." hidden>
+      {% csrf_token %}
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

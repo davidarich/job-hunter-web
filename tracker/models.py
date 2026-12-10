@@ -6,6 +6,7 @@ from typing import ClassVar, cast, override
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.db.models import F
 from django.db.models.expressions import OrderBy
@@ -551,3 +552,93 @@ class Certification(ResumeEntry):
     @override
     def __str__(self) -> str:
         return self.name
+
+
+class NavCategory(models.Model):
+    """A subheading in the side panel that NavLinks are listed under. Shared by
+    all users and managed by staff only."""
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    name: models.CharField[str] = models.CharField(max_length=50)
+    # Lowest first; categories with the same number sort by name.
+    order: models.PositiveSmallIntegerField[int] = models.PositiveSmallIntegerField(
+        default=0
+    )
+    enabled: models.BooleanField[bool] = models.BooleanField(default=True)
+    # Hides the category, with all its links, from users who aren't staff.
+    staff_only: models.BooleanField[bool] = models.BooleanField(default=False)
+    # Soft delete: hidden everywhere in the app (still visible in the admin).
+    is_deleted: models.BooleanField[bool] = models.BooleanField(
+        default=False, db_index=True
+    )
+    deleted_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        null=True, blank=True
+    )
+    creation_source: models.CharField[str] = creation_source_field()
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["order", "name"]
+        verbose_name: ClassVar[str] = "navigation category"
+        verbose_name_plural: ClassVar[str] = "navigation categories"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                Lower("name"),
+                condition=models.Q(is_deleted=False),
+                name="tracker_navcategory_name_ci_unique",
+                violation_error_message="A category with this name already exists.",
+            ),
+        ]
+
+    @override
+    def __str__(self) -> str:
+        return self.name
+
+
+class NavLink(models.Model):
+    """A link in the side panel, added by staff and shown to all users."""
+
+    class LinkType(models.TextChoices):
+        INTERNAL = "internal", "Internal (shown inside the app)"
+        EXTERNAL = "external", "External (opens in a new tab)"
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    name: models.CharField[str] = models.CharField(max_length=50)
+    url: models.URLField[str] = models.URLField(
+        "URL", max_length=500, validators=[URLValidator(schemes=["http", "https"])]
+    )
+    category: models.ForeignKey[NavCategory] = models.ForeignKey(
+        NavCategory, on_delete=models.PROTECT, related_name="links"
+    )
+    link_type: models.CharField[str] = models.CharField(
+        "type", max_length=8, choices=LinkType.choices, default=LinkType.EXTERNAL
+    )
+    # Hidden from users who aren't staff (as is any link in a staff-only category).
+    staff_only: models.BooleanField[bool] = models.BooleanField(default=False)
+    # Lowest first within the category; the same number sorts by name.
+    order: models.PositiveSmallIntegerField[int] = models.PositiveSmallIntegerField(
+        default=0
+    )
+    # Soft delete: hidden everywhere in the app (still visible in the admin).
+    is_deleted: models.BooleanField[bool] = models.BooleanField(
+        default=False, db_index=True
+    )
+    deleted_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        null=True, blank=True
+    )
+    creation_source: models.CharField[str] = creation_source_field()
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["order", "name"]
+        verbose_name: ClassVar[str] = "navigation link"
+
+    @override
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def is_internal(self) -> bool:
+        return self.link_type == self.LinkType.INTERNAL.value

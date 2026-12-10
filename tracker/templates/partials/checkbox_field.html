@@ -1,0 +1,12 @@
+{% comment %}
+  A checkbox with its label and help text beside it.
+  Usage: {% include "partials/checkbox_field.html" with field=form.enabled %}
+{% endcomment %}<div class="flex items-start gap-3">
+  <input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+         {% if field.value %}checked{% endif %}
+         class="mt-0.5 size-4 shrink-0 cursor-pointer rounded accent-accent">
+  <div>
+    <label for="{{ field.id_for_label }}" class="cursor-pointer text-sm font-medium text-ink">{{ field.label }}</label>
+    <p class="mt-0.5 text-xs text-ink-faint">{{ field.help_text }}</p>
+  </div>
+</div>

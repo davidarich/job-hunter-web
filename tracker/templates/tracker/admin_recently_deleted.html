@@ -102,4 +102,86 @@
     <p class="mt-4 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No deleted skills.</p>
   {% endif %}
 </section>
+
+<section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="deleted-links-title">
+  <div class="flex items-baseline justify-between gap-2">
+    <h2 id="deleted-links-title" class="text-base font-semibold text-ink">Navigation links</h2>
+    {% if deleted_link_count %}<p class="text-xs text-ink-faint">{{ deleted_link_count }} deleted{% if deleted_link_count > limit %}, showing the {{ limit }} most recent{% endif %}</p>{% endif %}
+  </div>
+  <p class="mt-1 text-xs text-ink-faint">Deleted links are removed from the side panel.</p>
+  {% if deleted_links %}
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-line text-xs text-ink-faint">
+            <th scope="col" class="py-2.5 pr-4 font-medium">Name</th>
+            <th scope="col" class="py-2.5 pr-4 font-medium">Category</th>
+            <th scope="col" class="py-2.5 text-right font-medium"><span class="sr-only">Restore</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for link in deleted_links %}
+            <tr class="border-b border-line/60 last:border-0">
+              <td class="py-3 pr-4 text-ink-muted">{{ link.name }}</td>
+              <td class="py-3 pr-4 text-ink-muted">{{ link.category.name }}</td>
+              <td class="py-3">
+                <div class="flex justify-end">
+                  <form method="post" action="{% url 'tracker:nav_link_restore' link.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none" aria-label="Restore {{ link.name }}">
+                      {% include "partials/icon.html" with name="restore" class="size-3.5" %}
+                      Restore
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="mt-4 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No deleted navigation links.</p>
+  {% endif %}
+</section>
+
+<section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="deleted-categories-title">
+  <div class="flex items-baseline justify-between gap-2">
+    <h2 id="deleted-categories-title" class="text-base font-semibold text-ink">Navigation categories</h2>
+    {% if deleted_category_count %}<p class="text-xs text-ink-faint">{{ deleted_category_count }} deleted{% if deleted_category_count > limit %}, showing the {{ limit }} most recent{% endif %}</p>{% endif %}
+  </div>
+  <p class="mt-1 text-xs text-ink-faint">Deleting a category hides its links. Restoring it brings them back.</p>
+  {% if deleted_categories %}
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-line text-xs text-ink-faint">
+            <th scope="col" class="py-2.5 pr-4 font-medium">Name</th>
+            <th scope="col" class="py-2.5 text-right font-medium"><span class="sr-only">Restore</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for category in deleted_categories %}
+            <tr class="border-b border-line/60 last:border-0">
+              <td class="py-3 pr-4 text-ink-muted">{{ category.name }}</td>
+              <td class="py-3">
+                <div class="flex justify-end">
+                  <form method="post" action="{% url 'tracker:nav_category_restore' category.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none" aria-label="Restore {{ category.name }}">
+                      {% include "partials/icon.html" with name="restore" class="size-3.5" %}
+                      Restore
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="mt-4 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No deleted navigation categories.</p>
+  {% endif %}
+</section>
 {% endblock %}

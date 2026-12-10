@@ -24,13 +24,17 @@ from .models import (
     Education,
     File,
     Job,
+    NavCategory,
+    NavLink,
     Resume,
     Skill,
     WorkExperience,
 )
 
 # Models shared by every user, with no owner: anyone can use any of them.
-SHARED_MODELS: frozenset[type[Model]] = frozenset({Company, Skill})
+SHARED_MODELS: frozenset[type[Model]] = frozenset(
+    {Company, NavCategory, NavLink, Skill}
+)
 
 # Soft deletes: a record is hidden when it, its job or its company is
 # deleted (so deleting a company hides its jobs, contacts and applications too).
@@ -165,3 +169,35 @@ def deleted_certifications_for(user: User) -> QuerySet[Certification]:
     return Certification.objects.filter(
         **{OWNER_PATHS[Certification]: user}, is_deleted=True
     )
+
+
+def active_nav_categories() -> QuerySet[NavCategory]:
+    """The navigation categories that haven't been (soft) deleted, enabled or not."""
+    return NavCategory.objects.filter(is_deleted=False)
+
+
+def active_nav_links() -> QuerySet[NavLink]:
+    """The navigation links that aren't (soft) deleted, nor in a deleted category."""
+    return NavLink.objects.filter(is_deleted=False, category__is_deleted=False)
+
+
+def visible_nav_categories(user: User) -> QuerySet[NavCategory]:
+    """The categories `user` may see in the side panel: enabled, and not staff
+    only unless they're staff."""
+    categories = active_nav_categories().filter(enabled=True)
+    return categories if user.is_staff else categories.filter(staff_only=False)
+
+
+def visible_nav_links(user: User) -> QuerySet[NavLink]:
+    """The links `user` may see: in a category they may see, and not staff only
+    unless they're staff."""
+    links = active_nav_links().filter(category__in=visible_nav_categories(user))
+    return links if user.is_staff else links.filter(staff_only=False)
+
+
+def deleted_nav_categories() -> QuerySet[NavCategory]:
+    return NavCategory.objects.filter(is_deleted=True)
+
+
+def deleted_nav_links() -> QuerySet[NavLink]:
+    return NavLink.objects.filter(is_deleted=True)

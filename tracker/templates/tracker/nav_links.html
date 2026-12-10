@@ -1,0 +1,98 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Nav links · Job Tracker{% endblock %}
+{% block breadcrumb %}Nav links{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight">Nav links</h1>
+    <p class="mt-1 text-sm text-ink-muted">The links every user sees in the side panel.</p>
+  </div>
+  <a href="{% url 'tracker:nav_link_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+    {% include "partials/icon.html" with name="plus" %}
+    Add link
+  </a>
+</div>
+
+<section id="links" class="mt-6 scroll-mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="links-title">
+  <div class="flex items-baseline justify-between gap-2">
+    <h2 id="links-title" class="text-base font-semibold text-ink">All links</h2>
+    {% if total_links %}
+      <p class="text-xs text-ink-faint" aria-live="polite">
+        {% if query %}{{ page.paginator.count }} of {% endif %}{{ total_links }} link{{ total_links|pluralize }}
+      </p>
+    {% endif %}
+  </div>
+
+  {% if not total_links %}
+    <div class="mt-5 grid place-items-center rounded-xl border border-dashed border-line px-6 py-14 text-center">
+      <span class="grid size-12 place-items-center rounded-2xl border border-line bg-raised text-ink-muted">
+        {% include "partials/icon.html" with name="link" class="size-5" %}
+      </span>
+      <p class="mt-4 text-sm font-medium text-ink">No links yet</p>
+      <p class="mt-1 text-xs text-ink-faint">Add links for everyone's side panel.</p>
+      <a href="{% url 'tracker:nav_link_add' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {% include "partials/icon.html" with name="plus" %}
+        Add the first link
+      </a>
+    </div>
+  {% else %}
+    <form method="get" action="{% url 'tracker:nav_links' %}#links" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search links">
+      <input type="hidden" name="per_page" value="{{ per_page }}">
+      <div class="min-w-48 flex-1 sm:max-w-xs">
+        <label for="link-search" class="sr-only">Search links</label>
+        <div class="relative">
+          <span class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-ink-faint">
+            {% include "partials/icon.html" with name="search" class="size-3.5" %}
+          </span>
+          <input id="link-search" type="search" name="q" value="{{ query }}" placeholder="Search name or URL" autocomplete="off"
+                 class="w-full rounded-xl border border-line bg-raised py-2 pr-3 pl-9 text-sm text-ink transition outline-none placeholder:text-ink-faint focus:border-accent/60 focus:ring-4 focus:ring-accent/15">
+        </div>
+      </div>
+      <button type="submit" class="cursor-pointer rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        Search
+      </button>
+      {% if query %}
+        <a href="{% querystring q=None page=None %}#links" class="px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Clear</a>
+      {% endif %}
+    </form>
+
+    {% if not page.paginator.count %}
+      <div class="mt-4 rounded-xl border border-dashed border-line px-6 py-12 text-center">
+        <p class="text-sm font-medium text-ink">No links match &ldquo;{{ query }}&rdquo;</p>
+        <a href="{% querystring q=None page=None %}#links" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Clear the search</a>
+      </div>
+    {% else %}
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-line text-xs text-ink-faint">
+              <th scope="col" class="py-2.5 pr-4 font-medium">Name</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Category</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium max-sm:hidden">Type</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium max-sm:hidden">Order</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Visible to</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium max-md:hidden">URL</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for link in links %}
+              <tr class="border-b border-line/60 transition last:border-0 hover:bg-white/2">
+                <td class="py-3 pr-4 whitespace-nowrap"><a href="{% url 'tracker:nav_link_edit' link.id %}" class="font-medium text-ink underline-offset-2 hover:underline focus-visible:underline" aria-label="Edit {{ link.name }}">{{ link.name }}</a></td>
+                <td class="py-3 pr-4 text-ink-muted">{{ link.category.name }}{% if not link.category.enabled %} <span class="text-ink-faint">(disabled)</span>{% endif %}</td>
+                <td class="py-3 pr-4 text-ink-muted max-sm:hidden">{% if link.is_internal %}Internal{% else %}External{% endif %}</td>
+                <td class="py-3 pr-4 text-ink-muted tabular-nums max-sm:hidden">{{ link.order }}</td>
+                <td class="py-3 pr-4 whitespace-nowrap text-ink-muted">{% if link.staff_only %}Staff{% else %}Everyone{% endif %}</td>
+                <td class="py-3 pr-4 break-all text-ink-muted max-md:hidden">{{ link.url|truncatechars:80 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% include "partials/pagination.html" %}
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

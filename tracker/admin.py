@@ -17,6 +17,8 @@ from .models import (
     Education,
     File,
     Job,
+    NavCategory,
+    NavLink,
     Resume,
     Skill,
     WorkExperience,
@@ -180,4 +182,30 @@ class SkillAdmin(admin.ModelAdmin[Skill]):
     list_display = ["name", "description", "is_deleted"]
     list_filter = ["is_deleted"]
     search_fields = ["name", "description"]
+    readonly_fields = ["id", "creation_source"]
+
+
+@admin.register(NavCategory)
+@final
+class NavCategoryAdmin(admin.ModelAdmin[NavCategory]):
+    list_display = ["name", "order", "enabled", "staff_only", "is_deleted"]
+    list_filter = ["enabled", "staff_only", "is_deleted"]
+    search_fields = ["name"]
+    readonly_fields = ["id", "creation_source"]
+
+
+@admin.register(NavLink)
+@final
+class NavLinkAdmin(admin.ModelAdmin[NavLink]):
+    list_display = [
+        "name",
+        "category",
+        "link_type",
+        "order",
+        "staff_only",
+        "url",
+        "is_deleted",
+    ]
+    list_filter = ["link_type", "staff_only", "is_deleted"]
+    search_fields = ["name", "url"]
     readonly_fields = ["id", "creation_source"]

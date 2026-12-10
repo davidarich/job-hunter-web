@@ -42,12 +42,15 @@ from .models import (
     File,
     Job,
 )
+from .nav_views import restore_nav_category, restore_nav_link
 from .ownership import (
     active_companies,
     active_skills,
     contacts_for,
     deleted_companies,
     deleted_jobs_for,
+    deleted_nav_categories,
+    deleted_nav_links,
     deleted_skills,
     files_for,
     jobs_for,
@@ -519,6 +522,8 @@ def skill_delete(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 UNDO_LISTS = {
     "company": "tracker:companies",
     "job": "tracker:jobs",
+    "nav_category": "tracker:nav_categories",
+    "nav_link": "tracker:nav_links",
     "skill": "tracker:skills",
 }
 
@@ -549,6 +554,12 @@ def undo_delete(request: HttpRequest) -> HttpResponse:
     elif kind == "company":
         _ = require_staff(request)
         error = restore_company(record_id)
+    elif kind == "nav_category":
+        _ = require_staff(request)
+        error = restore_nav_category(record_id)
+    elif kind == "nav_link":
+        _ = require_staff(request)
+        error = restore_nav_link(record_id)
     else:
         _ = require_staff(request)
         error = restore_skill(record_id)
@@ -643,7 +654,7 @@ def job_restore(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 # Admin Recently deleted: soft-deleted records of the shared, staff-managed
 # models (not owned by any user), one table per model, with Restore buttons.
-# Companies and skills so far; add a section here (and in the template) for
+# Companies, skills and navigation so far; add a section here (and in the template) for
 # each new one.
 
 
@@ -658,6 +669,8 @@ def admin_recently_deleted(request: HttpRequest) -> HttpResponse:
         .order_by(*newest_first)
     )
     skills = deleted_skills().order_by(*newest_first)
+    nav_links = deleted_nav_links().select_related("category").order_by(*newest_first)
+    nav_categories = deleted_nav_categories().order_by(*newest_first)
     return render(
         request,
         "tracker/admin_recently_deleted.html",
@@ -666,6 +679,10 @@ def admin_recently_deleted(request: HttpRequest) -> HttpResponse:
             "company_count": companies.count(),
             "skills": skills[:RECENTLY_DELETED_LIMIT],
             "skill_count": skills.count(),
+            "deleted_links": nav_links[:RECENTLY_DELETED_LIMIT],
+            "deleted_link_count": nav_links.count(),
+            "deleted_categories": nav_categories[:RECENTLY_DELETED_LIMIT],
+            "deleted_category_count": nav_categories.count(),
             "limit": RECENTLY_DELETED_LIMIT,
         },
     )

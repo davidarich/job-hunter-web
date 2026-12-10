@@ -1,0 +1,22 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}{{ link.name }} · Job Tracker{% endblock %}
+{% block breadcrumb %}{{ link.name }}{% endblock %}
+
+{# The frame takes all the room beside the side panel and under the header. #}
+{% block column_class %}h-dvh{% endblock %}
+{% block main_class %}flex min-h-0 flex-col{% endblock %}
+{% block panel_class %}flex min-h-0 flex-1 flex-col overflow-hidden{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
+  <h1 class="min-w-0 truncate text-sm font-semibold text-ink">{{ link.name }}</h1>
+  <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" class="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-muted underline-offset-2 hover:text-ink hover:underline">
+    Open in new tab
+    {% include "partials/icon.html" with name="external" class="size-3" %}
+  </a>
+</div>
+{# Without allow-top-navigation, the framed site can't redirect the app. #}
+<iframe src="{{ link.url }}" title="{{ link.name }}" class="min-h-0 w-full flex-1 bg-white"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+{% endblock %}

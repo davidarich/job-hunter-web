@@ -57,6 +57,11 @@ Job application tracker written in Python using the Django framework.
 - **Soft delete with Undo** for companies, jobs, resume entries and skills,
   plus **Recently deleted** pages to restore them later (shared companies and
   skills are restored by staff).
+- **Navigation links:** staff add links to the side panel from the app's Admin
+  section, grouped under categories they can order and disable. A link or a whole category
+  can be limited to staff. External links
+  open in a new tab; internal ones are shown in a frame inside the app (sites
+  that refuse framing show a blank page). They aren't in the API or MCP server.
 - **Shared skills list** managed by staff from the app's Admin section.
 - **Accounts:** log in with your email address. Your profile includes a
   preferred name, phone number and profile photo.

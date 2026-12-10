@@ -6,14 +6,14 @@
 <div class="min-h-full lg:flex">
 
   {# Sidebar: a top strip on small screens, a fixed column from lg up #}
-  <aside class="flex flex-col gap-6 border-b border-line bg-panel px-5 py-5 lg:fixed lg:inset-y-0 lg:w-64 lg:border-r lg:border-b-0 lg:py-7">
+  <aside class="flex flex-col gap-6 border-b border-line bg-panel px-5 py-5 lg:fixed lg:inset-y-0 lg:w-64 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-7">
     <a href="{% url 'tracker:dashboard' %}" class="text-sm font-bold tracking-[0.2em] text-ink">JOB TRACKER</a>
 
     <p class="hidden text-base leading-tight font-semibold text-ink lg:block">
       Welcome back,<br>{{ user.get_short_name|default:user.get_username }}
     </p>
 
-    <nav class="flex gap-6 lg:flex-1 lg:flex-col lg:border-t lg:border-line lg:pt-6" aria-label="Main">
+    <nav class="flex flex-wrap gap-6 lg:flex-1 lg:flex-col lg:flex-nowrap lg:border-t lg:border-line lg:pt-6" aria-label="Main">
       <div class="flex gap-1 lg:flex-col">
         <p class="mb-2 hidden px-3 text-xs text-ink-faint lg:block">Overview</p>
         <a href="{% url 'tracker:dashboard' %}"
@@ -46,6 +46,32 @@
         </a>
       </div>
 
+      {# Staff-managed links (tracker/nav.py). Their names always show: the icons are all alike. #}
+      {% for category in nav_categories %}
+        <div class="flex min-w-0 flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
+          <p class="mb-2 w-full px-3 text-xs break-words text-ink-faint">{{ category.name }}</p>
+          {% for link in category.panel_links %}
+            {% if link.is_internal %}
+              {% url 'tracker:nav_link' link.id as link_url %}
+              <a href="{{ link_url }}"
+                 {% if request.path == link_url %}aria-current="page"{% endif %}
+                 class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if request.path == link_url %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
+                {% include "partials/icon.html" with name="link" class="size-4 shrink-0" %}
+                <span class="min-w-0 truncate lg:pr-3">{{ link.name }}</span>
+                {% if request.path == link_url %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
+              </a>
+            {% else %}
+              <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer"
+                 class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition text-ink-muted hover:bg-white/5 hover:text-ink">
+                {% include "partials/icon.html" with name="external" class="size-4 shrink-0" %}
+                <span class="min-w-0 truncate">{{ link.name }}</span>
+                <span class="sr-only">(opens in a new tab)</span>
+              </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+
       {% if user.is_staff %}
         <div class="flex gap-1 lg:flex-col">
           <p class="mb-2 hidden px-3 text-xs text-ink-faint lg:block">Admin</p>
@@ -55,6 +81,20 @@
             {% include "partials/icon.html" with name="sparkles" %}
             <span class="sr-only sm:not-sr-only">Skills</span>
             {% if url_name == "skills" or url_name == "skill_add" or url_name == "skill_edit" %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
+          </a>
+          <a href="{% url 'tracker:nav_links' %}"
+             {% if url_name == "nav_links" %}aria-current="page"{% endif %}
+             class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if url_name == 'nav_links' or url_name == 'nav_link_add' or url_name == 'nav_link_edit' %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
+            {% include "partials/icon.html" with name="link" %}
+            <span class="sr-only sm:not-sr-only">Nav links</span>
+            {% if url_name == 'nav_links' or url_name == 'nav_link_add' or url_name == 'nav_link_edit' %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
+          </a>
+          <a href="{% url 'tracker:nav_categories' %}"
+             {% if url_name == "nav_categories" %}aria-current="page"{% endif %}
+             class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if url_name == 'nav_categories' or url_name == 'nav_category_add' or url_name == 'nav_category_edit' %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
+            {% include "partials/icon.html" with name="folder" %}
+            <span class="sr-only sm:not-sr-only">Nav categories</span>
+            {% if url_name == 'nav_categories' or url_name == 'nav_category_add' or url_name == 'nav_category_edit' %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
           </a>
           <a href="{% url 'tracker:admin_recently_deleted' %}"
              {% if url_name == "admin_recently_deleted" %}aria-current="page"{% endif %}
@@ -104,7 +144,7 @@
     </nav>
   </aside>
 
-  <div class="flex min-w-0 flex-1 flex-col lg:pl-64">
+  <div class="flex min-w-0 flex-1 flex-col lg:pl-64 {% block column_class %}{% endblock %}">
     <header class="flex items-center justify-between gap-4 px-5 py-4 lg:px-8 lg:py-5">
       <nav class="flex items-center gap-2 text-sm text-ink-muted" aria-label="Breadcrumb">
         <a href="{% url 'tracker:dashboard' %}" class="flex items-center gap-2 transition hover:text-ink">
@@ -128,8 +168,8 @@
       </a>
     </header>
 
-    <main class="flex-1 px-3 pb-3 lg:px-5 lg:pb-5">
-      <div class="min-h-full rounded-3xl border border-line bg-panel/60 p-5 lg:p-8">
+    <main class="flex-1 px-3 pb-3 lg:px-5 lg:pb-5 {% block main_class %}{% endblock %}">
+      <div class="rounded-3xl border border-line bg-panel/60 {% block panel_class %}min-h-full p-5 lg:p-8{% endblock %}">
         {% if messages %}
           <div class="mb-6 space-y-2" role="status">
             {% for message in messages %}

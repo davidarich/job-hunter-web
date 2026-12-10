@@ -14,11 +14,14 @@ from .models import (
     Contact,
     Education,
     Job,
+    NavCategory,
+    NavLink,
     Resume,
     Skill,
     WorkExperience,
 )
-from .ownership import active_companies, active_skills
+from .nav import is_app_url
+from .ownership import active_companies, active_nav_categories, active_skills
 from .posting_urls import clean_posting_url
 
 
@@ -189,6 +192,87 @@ class SkillForm(forms.ModelForm[Skill]):
         if active_skills().filter(name__iexact=name).exclude(id=skill.id).exists():
             raise ValidationError("A skill with this name already exists.")
         return name
+
+
+# --- Navigation --------------------------------------------------------------------
+
+
+@final
+class NavCategoryForm(forms.ModelForm[NavCategory]):
+    """A side panel category (staff only)."""
+
+    @final
+    class Meta:
+        model = NavCategory
+        fields: ClassVar[list[str]] = ["name", "order", "enabled", "staff_only"]
+        help_texts: ClassVar[dict[str, str]] = {
+            "name": "Shown as a subheading in the side panel.",
+            "order": "Lower numbers are listed first.",
+            "enabled": "Untick to hide this category and its links from the side panel.",
+            "staff_only": "Tick to show this category and its links to staff only.",
+        }
+        widgets: ClassVar[dict[str, forms.Widget]] = {
+            "name": forms.TextInput(attrs={"autofocus": True}),
+        }
+
+    def clean_name(self) -> str:
+        """Category names are unique ignoring case (excluding the one being edited)."""
+        name = cast(str, self.cleaned_data["name"]).strip()
+        others = active_nav_categories().exclude(id=self.instance.id)
+        if others.filter(name__iexact=name).exists():
+            raise ValidationError("A category with this name already exists.")
+        return name
+
+
+@final
+class NavLinkForm(forms.ModelForm[NavLink]):
+    """A side panel link (staff only). `app_host` is the request's host, so a
+    link back to this app can't be shown in a frame."""
+
+    @final
+    class Meta:
+        model = NavLink
+        fields: ClassVar[list[str]] = [
+            "name",
+            "url",
+            "category",
+            "link_type",
+            "order",
+            "staff_only",
+        ]
+        help_texts: ClassVar[dict[str, str]] = {
+            "url": "For example, https://example.com",
+            "link_type": "Many sites refuse to be shown inside another app; use External for those.",
+            "order": "Lower numbers are listed first within the category.",
+            "staff_only": "Tick to show this link to staff only.",
+        }
+        widgets: ClassVar[dict[str, forms.Widget]] = {
+            "name": forms.TextInput(attrs={"autofocus": True}),
+            "url": forms.URLInput(attrs={"placeholder": "https://"}),
+        }
+
+    def __init__(
+        self,
+        data: QueryDict | None = None,
+        *,
+        instance: NavLink | None = None,
+        app_host: str,
+    ) -> None:
+        super().__init__(data, instance=instance)
+        self.app_host = app_host
+        category = cast("forms.ModelChoiceField[NavCategory]", self.fields["category"])
+        category.queryset = active_nav_categories()
+
+    @override
+    def clean(self) -> dict[str, object]:
+        data = cast(dict[str, object], super().clean())
+        url = data.get("url")
+        internal = data.get("link_type") == NavLink.LinkType.INTERNAL
+        if internal and isinstance(url, str) and is_app_url(url, self.app_host):
+            self.add_error(
+                "url", "An internal link can't point back at this app. Use External."
+            )
+        return data
 
 
 # --- Resume ------------------------------------------------------------------------

@@ -1,0 +1,96 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Nav categories · Job Tracker{% endblock %}
+{% block breadcrumb %}Nav categories{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight">Nav categories</h1>
+    <p class="mt-1 text-sm text-ink-muted">The subheadings that side panel links are listed under.</p>
+  </div>
+  <a href="{% url 'tracker:nav_category_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+    {% include "partials/icon.html" with name="plus" %}
+    Add category
+  </a>
+</div>
+
+<section id="categories" class="mt-6 scroll-mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="categories-title">
+  <div class="flex items-baseline justify-between gap-2">
+    <h2 id="categories-title" class="text-base font-semibold text-ink">All categories</h2>
+    {% if total_categories %}
+      <p class="text-xs text-ink-faint" aria-live="polite">
+        {% if query %}{{ page.paginator.count }} of {% endif %}{{ total_categories }} categor{{ total_categories|pluralize:"y,ies" }}
+      </p>
+    {% endif %}
+  </div>
+
+  {% if not total_categories %}
+    <div class="mt-5 grid place-items-center rounded-xl border border-dashed border-line px-6 py-14 text-center">
+      <span class="grid size-12 place-items-center rounded-2xl border border-line bg-raised text-ink-muted">
+        {% include "partials/icon.html" with name="folder" class="size-5" %}
+      </span>
+      <p class="mt-4 text-sm font-medium text-ink">No categories yet</p>
+      <p class="mt-1 text-xs text-ink-faint">Add a category to put links in.</p>
+      <a href="{% url 'tracker:nav_category_add' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {% include "partials/icon.html" with name="plus" %}
+        Add the first category
+      </a>
+    </div>
+  {% else %}
+    <form method="get" action="{% url 'tracker:nav_categories' %}#categories" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search categories">
+      <input type="hidden" name="per_page" value="{{ per_page }}">
+      <div class="min-w-48 flex-1 sm:max-w-xs">
+        <label for="category-search" class="sr-only">Search categories</label>
+        <div class="relative">
+          <span class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-ink-faint">
+            {% include "partials/icon.html" with name="search" class="size-3.5" %}
+          </span>
+          <input id="category-search" type="search" name="q" value="{{ query }}" placeholder="Search name" autocomplete="off"
+                 class="w-full rounded-xl border border-line bg-raised py-2 pr-3 pl-9 text-sm text-ink transition outline-none placeholder:text-ink-faint focus:border-accent/60 focus:ring-4 focus:ring-accent/15">
+        </div>
+      </div>
+      <button type="submit" class="cursor-pointer rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        Search
+      </button>
+      {% if query %}
+        <a href="{% querystring q=None page=None %}#categories" class="px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Clear</a>
+      {% endif %}
+    </form>
+
+    {% if not page.paginator.count %}
+      <div class="mt-4 rounded-xl border border-dashed border-line px-6 py-12 text-center">
+        <p class="text-sm font-medium text-ink">No categories match &ldquo;{{ query }}&rdquo;</p>
+        <a href="{% querystring q=None page=None %}#categories" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Clear the search</a>
+      </div>
+    {% else %}
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-line text-xs text-ink-faint">
+              <th scope="col" class="py-2.5 pr-4 font-medium">Name</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Order</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Enabled</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">Visible to</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium max-sm:hidden">Links</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for category in categories %}
+              <tr class="border-b border-line/60 transition last:border-0 hover:bg-white/2">
+                <td class="py-3 pr-4 whitespace-nowrap"><a href="{% url 'tracker:nav_category_edit' category.id %}" class="font-medium text-ink underline-offset-2 hover:underline focus-visible:underline" aria-label="Edit {{ category.name }}">{{ category.name }}</a></td>
+                <td class="py-3 pr-4 text-ink-muted tabular-nums">{{ category.order }}</td>
+                <td class="py-3 pr-4 text-ink-muted">{{ category.enabled|yesno:'Yes,No' }}</td>
+                <td class="py-3 pr-4 whitespace-nowrap text-ink-muted">{% if category.staff_only %}Staff{% else %}Everyone{% endif %}</td>
+                <td class="py-3 pr-4 text-ink-muted tabular-nums max-sm:hidden">{{ category.link_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% include "partials/pagination.html" %}
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
