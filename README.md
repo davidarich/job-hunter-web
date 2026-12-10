@@ -79,7 +79,8 @@ Job application tracker written in Python using the Django framework.
   which is added to the status history.
 - **OAuth 2.0 authentication** (the refresh token grant): refresh tokens
   are created and revoked on the API tokens page and exchanged for
-  short-lived access tokens.
+  short-lived access tokens. An app an administrator registers can instead
+  connect from the browser, limited to the permissions the user allows.
 - **Runs on its own:** the API can be served by a separate container, sharing
   the database with the web app.
 - **Creation source:** companies, jobs and skills record whether they were
@@ -309,17 +310,51 @@ expires, so rapid requests need only one exchange every 15 minutes.
   put them behind an HTTPS reverse proxy before using them anywhere but your
   own machine.
 
+### Apps that connect from the browser
+
+An app that should connect without a copied token, such as a job importer,
+is registered once by an administrator:
+
+```
+python manage.py register_api_client --name "Job importer" \
+    --redirect-uri https://importer.example.com/connect/callback \
+    --scope profile:read --scope jobs:read --scope jobs:create --scope jobs:sync
+```
+
+It prints the app's client ID. The app then uses the same authorization code
+flow with PKCE as the MCP server's clients (below), sending the API's URL
+(`<DJANGO_OAUTH_ISSUER>/api/v1`) as `resource` and the `scope` it wants. The
+user sees those permissions on the consent page, and the app under **Connected
+apps**.
+
+| Scope | Endpoints |
+| --- | --- |
+| `profile:read` | `GET /me` |
+| `jobs:read` | `GET /jobs`, `GET /jobs/{id}` |
+| `jobs:create` | `POST /jobs` |
+| `jobs:update` | `PATCH /jobs/{id}` |
+| `jobs:sync` | `POST /jobs/{id}/sync` |
+| `companies:read`, `companies:write` | Reading, and adding or changing, companies |
+| `skills:read`, `skills:write` | Reading, and adding or changing, skills |
+
+Without a scope the answer is 403 `insufficient_scope`. Staff-only endpoints
+still need a staff user. Tokens made on the API tokens page aren't limited by
+scopes, and apps that register themselves can't use the API at all.
+
 ### Endpoints
 
 | Method and path                       | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/v1/oauth/token`            | Exchange a refresh token for an access token and a new refresh token (no access token needed)                                                                                                                                                                                                                                                                                                                         |
+| `POST /api/v1/oauth/revoke`           | End the access a token gives (RFC 7009; no access token needed)                                                                                                                                                                                                                                                                                                                                                       |
+| `GET /api/v1/me`                      | The user the access token belongs to                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GET /api/v1/companies`               | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /api/v1/companies`              | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET`, `PATCH /api/v1/companies/{id}` | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET /api/v1/jobs`                    | Your jobs, most recently updated first. Filters: `q` (title or company), `status` (`all` by default, `open`, `none` for not applied, or a status), `company` (an ID) and `posting_url` (the same posting as this link, e.g. to check whether a posting is already saved: copies that differ only in tracking parameters, http or https, `www.`, letter case, a trailing slash, parameter order or an `#anchor` match) |
 | `POST /api/v1/jobs`                   | Add a job                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `GET`, `PATCH /api/v1/jobs/{id}`      | Read or change a job, including its status                                                                                                                                                                                                                                                                                                                                                                            |
+| `POST /api/v1/jobs/{id}/sync`         | Update a job from the posting it was imported from                                                                                                                                                                                                                                                                                                                                                                    |
 | `GET /api/v1/skills`                  | The shared skills, by name. `q` searches names and descriptions                                                                                                                                                                                                                                                                                                                                                       |
 | `POST /api/v1/skills`                 | Add a skill (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET`, `PATCH /api/v1/skills/{id}`    | Read or change (staff only) a skill                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -334,6 +369,19 @@ Deleting isn't offered through the API yet.
   the [MCP server](#mcp-server)). It's read-only: it's set when the record is
   created and ignored in request bodies.
 - **`posting_url`** is saved without tracking parameters, as on the site.
+- **`description_format`** is `text` (the default) or `html`. HTML keeps only
+  formatting tags and web or mail links. A description sent without a format is
+  taken as plain text.
+- **Imported postings:** jobs also have `location_text` (the place as the posting
+  wrote it), `employment_type`, `department` and `posted_at`. Jobs imported by an
+  external app also have `source_job_id`, `source_snapshot`,
+  `posting_active`, `posting_closed_at` and `source_synced_at`. `GET /jobs`
+  filters by `source_job_id`.
+- **`POST /api/v1/jobs/{id}/sync`** replaces the job's title, description,
+  location, workplace and employment type, department, posted date and whether
+  the posting is open with the values sent, **including ones you edited**. Empty
+  values change nothing. The job must have the `source_job_id` sent, or none yet
+  and the same posting link (it's then linked).
 - **`hiring_system`** in jobs is the applicant tracking system the posting link
   belongs to, such as `"Greenhouse"`, or `null` if there's no link or it isn't
   recognised. It's read-only.
@@ -472,7 +520,7 @@ The web app is the OAuth authorization server, as the MCP spec asks:
 - **Copied codes and tokens:** a code, like a refresh token, works once.
   Sending a used one again revokes the access it gave.
 - **Unused clients:** a registered client that's never allowed in is deleted
-  after a day.
+  after a day (not those registered with `register_api_client`).
 - **Rate limits:** the token endpoint allows 30 requests a minute per client
   address, and registration 10 an hour per address and 100 an hour in total
   (`OAUTH_RATE_LIMITS` in the settings). Every request counts, valid or not;

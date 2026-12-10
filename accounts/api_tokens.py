@@ -12,8 +12,9 @@ token. The program swaps a refresh token at the token endpoint
   A refresh token not exchanged within REFRESH_TOKEN_LIFETIME expires.
 
 Grants made on the API tokens page are for the JSON API; grants made when the
-user lets an OAuth client connect (accounts/oauth.py) are for the MCP server.
-An access token works only with its grant's audience.
+user lets an OAuth client connect (accounts/oauth.py) are for the MCP server,
+or, for a client an administrator registered, for the JSON API with limited
+scopes. An access token works only with its grant's audience.
 
 Tokens are opaque: "at_" or "rt_" followed by 43 random URL-safe characters.
 The first PREFIX_LENGTH characters find the row; the whole token is stored
@@ -54,6 +55,8 @@ class TokenPair:
     access_token: str = field(repr=False)
     refresh_token: str = field(repr=False)
     expires_in: int  # seconds the access token lasts
+    # A scoped grant's scopes, space separated.
+    scope: str = field(default="", repr=False)
 
 
 @final
@@ -188,6 +191,7 @@ def token_pair(grant: ApiGrant) -> TokenPair:
         access_token=new_token(grant, Kind.ACCESS),
         refresh_token=new_token(grant, Kind.REFRESH),
         expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
+        scope=" ".join(grant.scopes or []),
     )
 
 
@@ -199,17 +203,55 @@ def issue_mcp_grant(user: User, client: OAuthClient) -> tuple[ApiGrant, TokenPai
     return grant, token_pair(grant)
 
 
+def issue_api_grant(
+    user: User, client: OAuthClient, scopes: list[str]
+) -> tuple[ApiGrant, TokenPair]:
+    """Create a JSON API grant limited to `scopes` for `user` and `client`,
+    with its first tokens. It replaces any the client already had for them."""
+    for old in ApiGrant.objects.filter(
+        user=user, client=client, audience=Audience.API, revoked_at__isnull=True
+    ):
+        end_grant(old)
+    grant = ApiGrant.objects.create(
+        user=user, name=client.name, client=client, scopes=scopes
+    )
+    return grant, token_pair(grant)
+
+
 def end_grant(grant: ApiGrant) -> None:
     """Revoke `grant`: its tokens stop working at once."""
     _ = ApiGrant.objects.filter(id=grant.id).update(revoked_at=timezone.now())
     _ = ApiToken.objects.filter(grant=grant).delete()
 
 
-def active_grants_for(user: User, audience: str = Audience.API) -> list[ApiGrant]:
-    """`user`'s live grants for `audience` (the JSON API unless given)."""
+def revoke_token(token: str, client_id: str = "") -> None:
+    """End the grant a refresh or access token belongs to, if the sender is
+    who it was issued to; otherwise do nothing (RFC 7009)."""
+    record = find_token(token, Kind.REFRESH) or find_token(token, Kind.ACCESS)
+    if record is None:
+        return
+    client = record.grant.client
+    if client is None or client.client_id == client_id:
+        end_grant(record.grant)
+
+
+def active_grants_for(user: User) -> list[ApiGrant]:
+    """`user`'s live tokens, as made on the API tokens page."""
     return list(
         ApiGrant.objects.filter(
-            user=user, audience=audience, revoked_at__isnull=True
+            user=user,
+            audience=Audience.API,
+            client__isnull=True,
+            revoked_at__isnull=True,
+        )
+    )
+
+
+def connected_grants_for(user: User) -> list[ApiGrant]:
+    """`user`'s live grants to apps they allowed on the consent page."""
+    return list(
+        ApiGrant.objects.filter(
+            user=user, client__isnull=False, revoked_at__isnull=True
         ).select_related("client")
     )
 

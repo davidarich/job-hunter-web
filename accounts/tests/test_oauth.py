@@ -15,6 +15,7 @@ from django.utils import timezone
 from ..api_tokens import Audience, user_for_access_token
 from ..models import ApiGrant, ApiToken, AuthorizationCode, OAuthClient, User
 from ..oauth import s256
+from ..scopes import SCOPES
 
 type Json = dict[str, object]
 
@@ -224,6 +225,9 @@ class MetadataTests(OAuthTestCase):
                 "authorization_endpoint": "http://localhost:8000/oauth/authorize/",
                 "token_endpoint": "http://localhost:8000/api/v1/oauth/token",
                 "registration_endpoint": "http://localhost:8000/api/v1/oauth/register",
+                "revocation_endpoint": "http://localhost:8000/api/v1/oauth/revoke",
+                "revocation_endpoint_auth_methods_supported": ["none"],
+                "scopes_supported": list(SCOPES),
                 "response_types_supported": ["code"],
                 "grant_types_supported": ["authorization_code", "refresh_token"],
                 "code_challenge_methods_supported": ["S256"],

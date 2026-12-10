@@ -18,7 +18,12 @@ from django.utils.cache import add_never_cache_headers
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .api_tokens import Audience, active_grants_for, issue_grant, revoke_grant
+from .api_tokens import (
+    active_grants_for,
+    connected_grants_for,
+    issue_grant,
+    revoke_grant,
+)
 from .forms import ApiTokenForm, AvatarForm, ProfileForm
 from .http import request_user
 from .oauth import (
@@ -64,7 +69,7 @@ def api_tokens(request: HttpRequest) -> HttpResponse:
         {
             "token_form": ApiTokenForm(),
             "api_grants": active_grants_for(user),
-            "connected_apps": active_grants_for(user, Audience.MCP),
+            "connected_apps": connected_grants_for(user),
             "new_api_token": new_api_token,
         },
     )
@@ -98,7 +103,7 @@ def api_token_revoke(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     grant = revoke_grant(request_user(request), pk)
     if grant is None:
         raise Http404("No such token.")
-    if grant.audience == Audience.MCP.value:
+    if grant.client is not None:
         messages.success(request, f"Disconnected {grant.name}.")
     else:
         messages.success(request, f"Revoked the token {grant.name}.")
@@ -117,8 +122,8 @@ def oauth_server_metadata(_request: HttpRequest) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 def oauth_authorize(request: HttpRequest) -> HttpResponse:
     """The OAuth 2.0 authorization endpoint: asks the logged-in user whether
-    an app (an MCP client) may use their account through the MCP server, and
-    sends them back to the app with a one-time code if they allow it.
+    an app may use their account (through the MCP server, or for a registered
+    app through the JSON API), and sends them back to the app with a one-time code if they allow it.
 
     The consent form posts the request's parameters back, and they're
     checked again: nothing from the GET is trusted on the POST."""

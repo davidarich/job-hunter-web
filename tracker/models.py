@@ -12,10 +12,12 @@ from django.db.models import F
 from django.db.models.expressions import OrderBy
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.safestring import SafeString
 
 from accounts.models import User
 
 from .hiring_systems import HiringSystem, detect_hiring_system
+from .richtext import sanitize_html
 
 # The user model's app label and name, for foreign keys (settings are untyped).
 USER_MODEL = cast(str, settings.AUTH_USER_MODEL)
@@ -176,8 +178,13 @@ class Job(models.Model):
     skills: models.ManyToManyField[Skill, "Job"] = models.ManyToManyField(
         Skill, blank=True, related_name="jobs"
     )
-    title: models.CharField[str] = models.CharField(max_length=200)
-    posting_url: models.URLField[str] = models.URLField(blank=True)
+
+    class DescriptionFormat(models.TextChoices):
+        TEXT = "text", "Plain text"
+        HTML = "html", "HTML"
+
+    title: models.CharField[str] = models.CharField(max_length=500)
+    posting_url: models.URLField[str] = models.URLField(max_length=2000, blank=True)
     location_city: models.CharField[str] = models.CharField(
         "city", max_length=100, blank=True
     )
@@ -194,6 +201,43 @@ class Job(models.Model):
         help_text="Leave blank if the posting doesn't say.",
     )
     description: models.TextField[str] = models.TextField(blank=True)
+    # How `description` is written. HTML is sanitized when saved and again when
+    # shown (tracker/richtext.py).
+    description_format: models.CharField[str] = models.CharField(
+        max_length=10,
+        choices=DescriptionFormat.choices,
+        default=DescriptionFormat.TEXT,
+        editable=False,
+    )
+    # The place as the posting wrote it, e.g. "Draper, UT (Hybrid)".
+    location_text: models.CharField[str] = models.CharField(
+        "location as posted", max_length=500, blank=True
+    )
+    employment_type: models.CharField[str] = models.CharField(
+        max_length=100, blank=True
+    )
+    department: models.CharField[str] = models.CharField(max_length=200, blank=True)
+    posted_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        "posted", null=True, blank=True
+    )
+    # The rest is set only for jobs imported by an external app. None for
+    # posting_active means the job didn't come from there.
+    posting_active: models.BooleanField[bool | None] = models.BooleanField(
+        null=True, editable=False
+    )
+    posting_closed_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        null=True, editable=False
+    )
+    source_job_id: models.BigIntegerField[int | None] = models.BigIntegerField(
+        null=True, editable=False, db_index=True
+    )
+    # What the importing app had when the job was imported.
+    source_snapshot: models.JSONField[dict[str, object] | None] = models.JSONField(
+        null=True, editable=False
+    )
+    source_synced_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        null=True, editable=False
+    )
     salary_min: models.PositiveIntegerField[int | None] = models.PositiveIntegerField(
         null=True, blank=True
     )
@@ -238,10 +282,15 @@ class Job(models.Model):
 
     @property
     def location(self) -> str:
-        """City and state for display, e.g. "Seattle, WA"; blank if neither is set."""
-        return ", ".join(
-            part for part in (self.location_city, self.location_state) if part
-        )
+        """City and state for display, e.g. "Seattle, WA"; else the location as
+        the posting wrote it; blank if none is set."""
+        parts = (self.location_city, self.location_state)
+        return ", ".join(part for part in parts if part) or self.location_text
+
+    @property
+    def description_html(self) -> SafeString:
+        """An HTML description, sanitized for a page."""
+        return sanitize_html(self.description)
 
 
 class Application(models.Model):

@@ -37,8 +37,11 @@
         <div class="sm:col-span-2">{% include "partials/form_field.html" with field=form.posting_url %}</div>
         {% include "partials/form_field.html" with field=form.location_city %}
         {% include "partials/form_field.html" with field=form.location_state %}
+        {% include "partials/form_field.html" with field=form.location_text %}
         {% include "partials/form_field.html" with field=form.workplace_type %}
-        <div class="max-sm:hidden" aria-hidden="true"></div>
+        {% include "partials/form_field.html" with field=form.employment_type %}
+        {% include "partials/form_field.html" with field=form.department %}
+        {% include "partials/form_field.html" with field=form.posted_at %}
         {% include "partials/form_field.html" with field=form.salary_min %}
         {% include "partials/form_field.html" with field=form.salary_max %}
         <div class="sm:col-span-2">{% include "partials/form_field.html" with field=form.description %}</div>

@@ -2,6 +2,11 @@
 MCP server (mcp_server/): the authorization code grant with PKCE, as the MCP
 spec's authorization section asks (OAuth 2.1).
 
+A client an administrator registered (`manage.py register_api_client`) uses
+the same flow for the JSON API instead: it sends the API's URL as `resource`
+and the `scope`s it wants (accounts/scopes.py), among those it's allowed.
+Clients that register themselves can't.
+
 1. The app registers itself (dynamic client registration, RFC 7591) at
    POST /api/v1/oauth/register and gets a client_id. Clients are public:
    there's no secret, so anyone can register one, and its name is unverified.
@@ -26,7 +31,7 @@ import hmac
 import re
 import secrets
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import cast, final
 from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
@@ -36,8 +41,15 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from .api_tokens import TokenPair, end_grant, hash_token, issue_mcp_grant
+from .api_tokens import (
+    TokenPair,
+    end_grant,
+    hash_token,
+    issue_api_grant,
+    issue_mcp_grant,
+)
 from .models import AuthorizationCode, OAuthClient, User
+from .scopes import SCOPES, describe
 
 CODE_START = "ac_"
 PREFIX_LENGTH = 12
@@ -56,6 +68,7 @@ CHALLENGE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 
 TOKEN_PATH = "/api/v1/oauth/token"
 REGISTRATION_PATH = "/api/v1/oauth/register"
+REVOCATION_PATH = "/api/v1/oauth/revoke"
 
 
 @final
@@ -94,6 +107,10 @@ def mcp_resource() -> str:
     return cast(str, settings.MCP_RESOURCE_URL)
 
 
+def api_resource() -> str:
+    return cast(str, settings.API_RESOURCE_URL)
+
+
 def same_resource(given: str, expected: str) -> bool:
     """Whether a `resource` names `expected`; a trailing slash doesn't matter."""
     return given.rstrip("/") == expected.rstrip("/")
@@ -107,6 +124,9 @@ def server_metadata() -> dict[str, object]:
         "authorization_endpoint": base + reverse("accounts:oauth_authorize"),
         "token_endpoint": base + TOKEN_PATH,
         "registration_endpoint": base + REGISTRATION_PATH,
+        "revocation_endpoint": base + REVOCATION_PATH,
+        "revocation_endpoint_auth_methods_supported": ["none"],
+        "scopes_supported": list(SCOPES),
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
@@ -186,7 +206,10 @@ def register_client(metadata: Mapping[str, object]) -> OAuthClient:
     now = timezone.now()
     # Tidy up: clients registered a while ago that were never allowed in.
     _ = OAuthClient.objects.filter(
-        created_at__lt=now - UNUSED_CLIENT_LIFETIME, grants__isnull=True
+        created_at__lt=now - UNUSED_CLIENT_LIFETIME,
+        grants__isnull=True,
+        # Not those an administrator registered.
+        allowed_scopes=[],
     ).delete()
     return OAuthClient.objects.create(
         client_id=secrets.token_urlsafe(24),
@@ -244,6 +267,16 @@ class AuthorizeRequest:
     state: str
     code_challenge: str
     resource: str
+    # What's asked for on the JSON API; empty for the MCP server.
+    scopes: tuple[str, ...] = ()
+
+    @property
+    def is_api(self) -> bool:
+        return same_resource(self.resource, api_resource())
+
+    @property
+    def permissions(self) -> list[str]:
+        return describe(list(self.scopes))
 
     @property
     def redirect_host(self) -> str:
@@ -270,6 +303,7 @@ class AuthorizeRequest:
             "code_challenge": self.code_challenge,
             "code_challenge_method": "S256",
             "resource": self.resource,
+            **({"scope": " ".join(self.scopes)} if self.scopes else {}),
         }
 
 
@@ -325,11 +359,20 @@ def parse_authorize(params: Mapping[str, str]) -> AuthorizeRequest:
             "invalid_request",
             "code_challenge must be the base64url SHA-256 of the code verifier.",
         )
-    if not same_resource(resource, mcp_resource()):
+    if same_resource(resource, mcp_resource()):
+        return request
+    if not (client.allowed_scopes and request.is_api):
         raise RedirectError(
             request, "invalid_target", f"resource must be {mcp_resource()}."
         )
-    return request
+    scopes = tuple(dict.fromkeys(params.get("scope", "").split()))
+    if not scopes or not set(scopes) <= set(client.allowed_scopes) & set(SCOPES):
+        raise RedirectError(
+            request,
+            "invalid_scope",
+            f"Ask for some of these scopes: {' '.join(client.allowed_scopes)}.",
+        )
+    return replace(request, scopes=scopes)
 
 
 def issue_code(user: User, request: AuthorizeRequest) -> str:
@@ -350,6 +393,7 @@ def issue_code(user: User, request: AuthorizeRequest) -> str:
         redirect_uri=request.redirect_uri,
         code_challenge=request.code_challenge,
         resource=request.resource,
+        scopes=list(request.scopes),
         expires_at=now + CODE_LIFETIME,
     )
     return code
@@ -386,7 +430,7 @@ class CodeExchange:
 
 
 def exchange_code(exchange: CodeExchange) -> TokenPair:
-    """Swap an authorization code for a new MCP grant's first tokens.
+    """Swap an authorization code for a new grant's first tokens.
 
     Raises OAuthError if anything doesn't match. A code works once: sending
     it again revokes the grant it was swapped for, in case it was copied.
@@ -439,7 +483,13 @@ def _exchange(exchange: CodeExchange, now: datetime) -> TokenPair | OAuthError:
         )
     if not record.user.is_active:
         return OAuthError("invalid_grant", "The account is no longer active.")
-    grant, pair = issue_mcp_grant(record.user, record.client)
+    if same_resource(record.resource, api_resource()):
+        # The client's permissions may have been cut since the user allowed it.
+        if not set(record.scopes) <= set(record.client.allowed_scopes):
+            return OAuthError("invalid_scope", "The app may no longer ask for that.")
+        grant, pair = issue_api_grant(record.user, record.client, record.scopes)
+    else:
+        grant, pair = issue_mcp_grant(record.user, record.client)
     record.grant = grant
     record.save(update_fields=["grant"])
     return pair

@@ -27,7 +27,12 @@ from typing import cast
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from ninja import Router, Schema
 
-from accounts.api_tokens import RefreshError, TokenPair, refresh_tokens
+from accounts.api_tokens import (
+    RefreshError,
+    TokenPair,
+    refresh_tokens,
+    revoke_token,
+)
 from accounts.oauth import (
     CodeExchange,
     OAuthError,
@@ -47,6 +52,7 @@ class TokenOut(Schema):
     token_type: str  # always "Bearer"
     expires_in: int  # seconds the access token lasts
     refresh_token: str  # use this one next time: each works once
+    scope: str | None = None  # a connected app's scopes, space separated
 
 
 class OAuthErrorOut(Schema):
@@ -84,16 +90,15 @@ def rate_limited(request: HttpRequest, scope: str) -> HttpResponse | None:
 
 
 def token_response(pair: TokenPair) -> HttpResponse:
-    return no_store(
-        JsonResponse(
-            {
-                "access_token": pair.access_token,
-                "token_type": "Bearer",
-                "expires_in": pair.expires_in,
-                "refresh_token": pair.refresh_token,
-            }
-        )
-    )
+    body: dict[str, object] = {
+        "access_token": pair.access_token,
+        "token_type": "Bearer",
+        "expires_in": pair.expires_in,
+        "refresh_token": pair.refresh_token,
+    }
+    if pair.scope:
+        body["scope"] = pair.scope
+    return no_store(JsonResponse(body))
 
 
 REQUEST_BODY = {
@@ -181,6 +186,49 @@ def token(request: HttpRequest) -> HttpResponse:
     except RefreshError as error:
         return oauth_error("invalid_grant", str(error))
     return token_response(pair)
+
+
+REVOCATION_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            FORM_CONTENT_TYPE: {
+                "schema": {
+                    "type": "object",
+                    "required": ["token"],
+                    "properties": {
+                        "token": {
+                            "type": "string",
+                            "description": "A refresh or access token.",
+                        },
+                        "client_id": {
+                            "type": "string",
+                            "description": "Required for a connected app's token.",
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
+
+
+@router.post(
+    "/revoke",
+    auth=None,
+    response={200: None, 400: OAuthErrorOut, 429: OAuthErrorOut},
+    openapi_extra=REVOCATION_BODY,
+)
+def revoke(request: HttpRequest) -> HttpResponse:
+    """End the access a token gives: every token of its grant stops working
+    (RFC 7009). Answers 200 whether or not the token was known."""
+    if limited := rate_limited(request, "token"):
+        return limited
+    token = request.POST.get("token", "").strip()
+    if request.content_type != FORM_CONTENT_TYPE or not token:
+        return oauth_error("invalid_request", "Send token, form-encoded.")
+    revoke_token(token, request.POST.get("client_id", "").strip())
+    return no_store(HttpResponse(status=200))
 
 
 def authorization_code_grant(request: HttpRequest) -> HttpResponse:

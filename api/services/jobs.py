@@ -1,13 +1,18 @@
-"""A user's jobs: list, read, create and change, including their status."""
+"""A user's jobs: list, read, create and change, including their status, and
+update from the posting they were imported from."""
 
+import json
 import uuid
 from datetime import datetime
 from typing import cast
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
 from django.db.models.functions import Lower
 from django.http import Http404
+from django.utils import timezone
+from ninja.errors import HttpError
 
 from accounts.models import User
 from tracker.forms import make_job_form
@@ -19,18 +24,22 @@ from tracker.jobs import (
     set_job_status,
 )
 from tracker.models import Company, CreationSource, Job
-from tracker.ownership import active_companies, active_skills
+from tracker.ownership import active_companies, active_skills, jobs_for
 from tracker.posting_urls import posting_url_key
+from tracker.richtext import sanitize_html
 
 from ..errors import FieldErrors, form_data, form_errors
 from ..paging import page_of
 from ..schemas import (
+    MAX_SNAPSHOT_LENGTH,
     CompanyRef,
     CreationSourceValue,
+    DescriptionFormatValue,
     JobIn,
     JobOut,
     JobParams,
     JobPatch,
+    JobSync,
     Page,
     SkillRef,
     StatusValue,
@@ -40,6 +49,18 @@ from ..schemas import (
 type FormValues = dict[str, str | list[str]]
 
 NO_COMPANY = "Give company (a company ID) or company_name."
+WRONG_POSTING = "This job didn't come from that posting."
+# The job fields a sync replaces with the posting's value.
+SYNCED_TEXT = (
+    "title",
+    "description",
+    "location_text",
+    "workplace_type",
+    "employment_type",
+    "department",
+)
+# The source fields only an import sets (the API's JobIn).
+SOURCE_FIELDS = ("posting_active", "posting_closed_at", "source_job_id")
 
 
 def with_skills(jobs: QuerySet[Job]) -> QuerySet[Job]:
@@ -61,6 +82,16 @@ def job_out(job: Job) -> JobOut:
         salary_min=job.salary_min,
         salary_max=job.salary_max,
         description=job.description,
+        description_format=cast(DescriptionFormatValue, job.description_format),
+        location_text=job.location_text,
+        employment_type=job.employment_type,
+        department=job.department,
+        posted_at=job.posted_at,
+        posting_active=job.posting_active,
+        posting_closed_at=job.posting_closed_at,
+        source_job_id=job.source_job_id,
+        source_snapshot=job.source_snapshot,
+        source_synced_at=job.source_synced_at,
         skills=[SkillRef(id=skill.id, name=skill.name) for skill in job.skills.all()],
         status=cast(StatusValue | None, latest_status_of(job)),
         date_added=job.date_added,
@@ -148,6 +179,10 @@ def job_values(payload: JobIn | JobPatch) -> FormValues:
         "salary_min": "" if payload.salary_min is None else str(payload.salary_min),
         "salary_max": "" if payload.salary_max is None else str(payload.salary_max),
         "description": payload.description,
+        "location_text": payload.location_text,
+        "employment_type": payload.employment_type,
+        "department": payload.department,
+        "posted_at": "" if payload.posted_at is None else payload.posted_at.isoformat(),
     }
     if isinstance(payload, JobIn):
         return values
@@ -166,6 +201,10 @@ def current_values(job: Job) -> FormValues:
         "salary_min": "" if job.salary_min is None else str(job.salary_min),
         "salary_max": "" if job.salary_max is None else str(job.salary_max),
         "description": job.description,
+        "location_text": job.location_text,
+        "employment_type": job.employment_type,
+        "department": job.department,
+        "posted_at": "" if job.posted_at is None else job.posted_at.isoformat(),
         "skills": [str(skill.id) for skill in job.skills.all()],
     }
 
@@ -193,14 +232,17 @@ def save_job(
     data: FormValues,
     job: Job | None = None,
     source: CreationSource | None = None,
+    extra: dict[str, object] | None = None,
 ) -> Job:
     """Validate and save a job with the web app's form; a new job is owned by
-    `user` and marked with `source`."""
+    `user` and marked with `source`. `extra` sets fields the form doesn't have."""
     form = make_job_form(form_data(data), job)
     if job is None:
         form.instance.user_owner = user
         if source is not None:
             form.instance.creation_source = source
+    for name, value in (extra or {}).items():
+        setattr(form.instance, name, value)
     if not form.is_valid():
         raise FieldErrors(form_errors(form))
     return form.save()
@@ -212,6 +254,8 @@ def list_jobs(user: User, params: JobParams) -> Page[JobOut]:
         query=params.q.strip(), status=params.status, company=params.company
     )
     jobs = job_list(user, filters)
+    if params.source_job_id is not None:
+        jobs = jobs.filter(source_job_id=params.source_job_id)
     if posting_url := params.posting_url.strip():
         jobs = with_posting_url(jobs, posting_url)
     return page_of(with_skills(jobs), params, job_out)
@@ -223,6 +267,20 @@ def job_detail(user: User, job_id: uuid.UUID) -> JobOut:
 
 def create_job(user: User, payload: JobIn, source: CreationSource) -> JobOut:
     """Add a job at a company, given by ID or by (existing) `company_name`."""
+    snapshot = payload.source_snapshot
+    if snapshot is not None and len(json.dumps(snapshot)) > MAX_SNAPSHOT_LENGTH:
+        raise FieldErrors(
+            {
+                "source_snapshot": [
+                    f"Send at most {MAX_SNAPSHOT_LENGTH} characters of JSON."
+                ]
+            }
+        )
+    extra: dict[str, object] = {
+        "description_format": payload.description_format,
+        "source_snapshot": snapshot,
+        **{name: getattr(payload, name) for name in SOURCE_FIELDS},
+    }
     with transaction.atomic():
         company = resolve_company(payload.company, payload.company_name)
         data: FormValues = {
@@ -230,7 +288,7 @@ def create_job(user: User, payload: JobIn, source: CreationSource) -> JobOut:
             "company": str(company.id),
             "skills": resolve_skills(payload.skills),
         }
-        job = save_job(user, data, source=source)
+        job = save_job(user, data, source=source, extra=extra)
         if payload.status is not None:
             _ = set_job_status(job, payload.status)
     return job_detail(user, job.id)
@@ -254,7 +312,60 @@ def update_job(user: User, job_id: uuid.UUID, payload: JobPatch) -> JobOut:
             data["company"] = str(company.id)
         if "skills" in sent:
             data["skills"] = resolve_skills(payload.skills)
-        _ = save_job(user, data, job)
+        extra: dict[str, object] = {}
+        if sent & {"description", "description_format"}:
+            extra["description_format"] = payload.description_format
+        _ = save_job(user, data, job, extra=extra)
         if payload.status is not None:
             _ = set_job_status(job, payload.status)
     return job_detail(user, job_id)
+
+
+def sync_values(payload: JobSync) -> dict[str, object]:
+    """The job fields a sync changes: those the posting gives a value for."""
+    values: dict[str, object] = {}
+    for name in SYNCED_TEXT:
+        text = cast(str, getattr(payload, name)).strip()
+        if name == "description" and payload.description_format == "html":
+            text = str(sanitize_html(text)).strip()
+        if text:
+            values[name] = text
+    if "description" in values:
+        values["description_format"] = payload.description_format
+    if payload.posted_at is not None:
+        values["posted_at"] = payload.posted_at
+    if payload.posting_active is not None:
+        values["posting_active"] = payload.posting_active
+        values["posting_closed_at"] = (
+            None if payload.posting_active else payload.posting_closed_at
+        )
+    return values
+
+
+def sync_job(user: User, job_id: uuid.UUID, payload: JobSync) -> JobOut:
+    """Replace one of `user`'s jobs' posting details with the posting's current
+    ones, including any the user edited. A job with no source yet (added by
+    hand) is linked to the posting first, if it has the same posting link."""
+    job = jobs_for(user).filter(id=job_id).first()
+    if job is None:
+        raise Http404("No job with this ID.")
+    values = sync_values(payload)
+    if job.source_job_id is None:
+        key = posting_url_key(payload.posting_url)
+        if not key or posting_url_key(job.posting_url) != key:
+            raise HttpError(409, WRONG_POSTING)
+        values["source_job_id"] = payload.source_job_id
+    elif job.source_job_id != payload.source_job_id:
+        raise HttpError(409, WRONG_POSTING)
+    values["source_synced_at"] = timezone.now()
+    for name, value in values.items():
+        setattr(job, name, value)
+    try:
+        # Only what changes: the rest of the job isn't this request's concern.
+        job.clean_fields(
+            exclude={f.name for f in Job._meta.fields if f.name not in values}
+        )
+    except ValidationError as error:
+        raise FieldErrors(error.message_dict) from None
+    job.save(update_fields=list(values))
+    return job_detail(user, job.id)

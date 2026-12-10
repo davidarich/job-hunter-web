@@ -23,6 +23,8 @@ type WorkplaceValue = Literal["", "in_office", "hybrid", "remote"]
 # "api" on the records it creates (the MCP server "mcp"), and request bodies
 # can't change it.
 type CreationSourceValue = Literal["manual", "api", "mcp"]
+# Job.DescriptionFormat values (tests keep these in step).
+type DescriptionFormatValue = Literal["text", "html"]
 # A status filter: a status, "none" (not applied yet), "open" (everything but
 # closed and ignored) or "all".
 type StatusFilter = Literal[
@@ -146,6 +148,19 @@ STATUS_HELP = (
 )
 
 
+DESCRIPTION_FORMAT_HELP = (
+    'How `description` is written: "text" (the default) or "html" (formatting '
+    + "tags only; anything else is removed). A description sent without this "
+    + "is taken as plain text."
+)
+SOURCE_HELP = "Set by an external app on the jobs it imports."
+# The largest posting ID the database holds, and snapshot (as JSON text) kept.
+MAX_SOURCE_JOB_ID = 2**63 - 1
+MAX_SNAPSHOT_LENGTH = 10_000
+
+type SourceJobId = Annotated[int, Field(ge=1, le=MAX_SOURCE_JOB_ID)]
+
+
 class JobOut(Schema):
     id: uuid.UUID
     title: str
@@ -157,6 +172,18 @@ class JobOut(Schema):
     salary_min: int | None
     salary_max: int | None
     description: str
+    description_format: DescriptionFormatValue
+    # The place as the posting wrote it, for jobs without a city and state.
+    location_text: str
+    employment_type: str
+    department: str
+    posted_at: datetime | None
+    # Only for jobs imported by an external app (else null).
+    posting_active: bool | None
+    posting_closed_at: datetime | None
+    source_job_id: int | None
+    source_snapshot: dict[str, object] | None
+    source_synced_at: datetime | None
     skills: list[SkillRef]
     status: StatusValue | None  # None: not applied yet
     date_added: datetime
@@ -178,6 +205,19 @@ class JobIn(Schema):
     salary_min: int | None = None
     salary_max: int | None = None
     description: str = ""
+    description_format: DescriptionFormatValue = Field(
+        default="text", description=DESCRIPTION_FORMAT_HELP
+    )
+    location_text: str = ""
+    employment_type: str = ""
+    department: str = ""
+    posted_at: datetime | None = None
+    posting_active: bool | None = Field(default=None, description=SOURCE_HELP)
+    posting_closed_at: datetime | None = Field(default=None, description=SOURCE_HELP)
+    source_job_id: SourceJobId | None = Field(default=None, description=SOURCE_HELP)
+    source_snapshot: dict[str, object] | None = Field(
+        default=None, description=SOURCE_HELP
+    )
     skills: list[str] = Field(default_factory=list, description=SKILLS_HELP)
     status: StatusValue | None = Field(default=None, description=STATUS_HELP)
 
@@ -193,8 +233,42 @@ class JobPatch(Schema):
     salary_min: int | None = None
     salary_max: int | None = None
     description: str = ""
+    description_format: DescriptionFormatValue = Field(
+        default="text", description=DESCRIPTION_FORMAT_HELP
+    )
+    location_text: str = ""
+    employment_type: str = ""
+    department: str = ""
+    posted_at: datetime | None = None
     skills: list[str] = Field(default_factory=list, description=SKILLS_HELP)
     status: StatusValue | None = Field(default=None, description=STATUS_HELP)
+
+
+class JobSync(Schema):
+    """What the job's posting says now. Each value given replaces the job's,
+    including one the user edited; an empty or missing value changes nothing."""
+
+    # Which posting this is. The job must have been imported from it, or have
+    # no source yet and the same posting link.
+    source_job_id: SourceJobId
+    posting_url: str = ""
+    title: str = ""
+    description: str = ""
+    description_format: DescriptionFormatValue = "html"
+    location_text: str = ""
+    workplace_type: WorkplaceValue = ""
+    employment_type: str = ""
+    department: str = ""
+    posted_at: datetime | None = None
+    # With posting_active, posting_closed_at is taken as given (null while open).
+    posting_active: bool | None = None
+    posting_closed_at: datetime | None = None
+
+
+class MeOut(Schema):
+    id: uuid.UUID
+    email: str
+    name: str
 
 
 POSTING_URL_HELP = (
@@ -208,8 +282,7 @@ POSTING_URL_HELP = (
 class JobParams(SearchParams):
     status: StatusFilter = "all"
     company: uuid.UUID | None = None
-    # Longer than a saved link (200 characters) may be, since the tracking
-    # parameters are removed before matching.
+    source_job_id: SourceJobId | None = None
     posting_url: Annotated[
         str, Field(max_length=2000, description=POSTING_URL_HELP)
     ] = ""

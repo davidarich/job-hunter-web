@@ -11,9 +11,9 @@ from django.urls import path
 from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, ValidationError
 
-from .auth import TokenAuth, refusal
+from .auth import InsufficientScope, TokenAuth, refusal
 from .errors import INVALID_FIELDS, FieldErrors, schema_errors
-from .routers import companies, jobs, oauth, skills
+from .routers import companies, jobs, me, oauth, skills
 
 DESCRIPTION = (
     "Add and change your jobs, companies and skills.\n\n"
@@ -37,6 +37,7 @@ api = NinjaAPI(
 api.add_router("/oauth", oauth.router)
 api.add_router("/companies", companies.router)
 api.add_router("/jobs", jobs.router)
+api.add_router("/me", me.router)
 api.add_router("/skills", skills.router)
 
 
@@ -45,6 +46,21 @@ def unauthorized(request: HttpRequest, exc: AuthenticationError) -> HttpResponse
     """No usable access token: a 401 with a WWW-Authenticate header (RFC 6750)."""
     message, challenge = refusal(request)
     response = api.create_response(request, {"detail": message}, status=exc.status_code)
+    response["WWW-Authenticate"] = challenge
+    return response
+
+
+@api.exception_handler(InsufficientScope)
+def insufficient_scope(request: HttpRequest, exc: InsufficientScope) -> HttpResponse:
+    """A good token without the permission this endpoint needs (RFC 6750)."""
+    challenge = 'Bearer realm="api", error="insufficient_scope"'
+    if exc.scope is not None:
+        challenge += f', scope="{exc.scope}"'
+    response = api.create_response(
+        request,
+        {"detail": "This access token doesn't have permission to do that."},
+        status=403,
+    )
     response["WWW-Authenticate"] = challenge
     return response
 

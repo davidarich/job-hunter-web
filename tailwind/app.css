@@ -72,6 +72,36 @@
     @apply mb-1.5 block text-xs font-medium text-ink-muted;
   }
 
+  /* HTML job descriptions (tracker/richtext.py), which Tailwind's reset
+     would otherwise show without spacing, bullets or link underlines. */
+  .rich-text :where(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6) {
+    @apply mt-3 first:mt-0;
+  }
+
+  .rich-text :where(h1, h2, h3, h4, h5, h6) {
+    @apply font-semibold text-ink;
+  }
+
+  .rich-text ul {
+    @apply list-disc pl-5;
+  }
+
+  .rich-text ol {
+    @apply list-decimal pl-5;
+  }
+
+  .rich-text a {
+    @apply underline underline-offset-2 hover:text-ink;
+  }
+
+  .rich-text pre {
+    @apply overflow-x-auto;
+  }
+
+  .rich-text :where(th, td) {
+    @apply border border-line px-2 py-1 text-left;
+  }
+
   .form-field .errorlist,
   .form-errors {
     @apply mt-1.5 text-xs text-danger;

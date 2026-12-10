@@ -12,13 +12,13 @@
     <div class="rounded-3xl border border-line bg-panel/80 p-8 shadow-2xl shadow-black/50 backdrop-blur">
       <h1 class="text-2xl font-semibold tracking-tight">Connect {{ authorize.client.name }}?</h1>
       <p class="mt-1 text-sm text-ink-muted">
-        An app wants to use your Job Tracker account through the MCP server, as {{ user.get_username }}.
+        An app wants to use your Job Tracker account through the {% if authorize.is_api %}JSON API{% else %}MCP server{% endif %}, as {{ user.get_username }}.
       </p>
 
       <dl class="mt-6 space-y-3 rounded-xl border border-line bg-canvas/60 px-4 py-3 text-sm">
         <div>
           <dt class="text-xs text-ink-faint">App</dt>
-          <dd class="text-ink">{{ authorize.client.name }} <span class="text-xs text-ink-faint">(the name the app gave itself)</span></dd>
+          <dd class="text-ink">{{ authorize.client.name }} <span class="text-xs text-ink-faint">({% if authorize.client.allowed_scopes %}registered by an administrator{% else %}the name the app gave itself{% endif %})</span></dd>
         </div>
         <div>
           <dt class="text-xs text-ink-faint">Sends you back to</dt>
@@ -28,9 +28,13 @@
 
       <p class="mt-6 text-sm text-ink">If you allow it, the app can:</p>
       <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-muted">
-        <li>see your jobs and companies, and the skills list</li>
-        <li>add and change your jobs (including their status) and companies</li>
-        {% if user.is_staff %}<li>add and change skills, since you're staff</li>{% endif %}
+        {% if authorize.is_api %}
+          {% for permission in authorize.permissions %}<li>{{ permission }}</li>{% endfor %}
+        {% else %}
+          <li>see your jobs and companies, and the skills list</li>
+          <li>add and change your jobs (including their status) and companies</li>
+          {% if user.is_staff %}<li>add and change skills, since you're staff</li>{% endif %}
+        {% endif %}
       </ul>
       <p class="mt-3 text-xs text-ink-faint">
         It can't delete anything. You can disconnect it at any time under Connected apps on your API tokens page.

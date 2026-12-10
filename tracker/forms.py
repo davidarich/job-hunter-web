@@ -23,6 +23,7 @@ from .models import (
 from .nav import is_app_url
 from .ownership import active_companies, active_nav_categories, active_skills
 from .posting_urls import clean_posting_url
+from .richtext import sanitize_html
 
 
 class PostingURLField(forms.URLField):
@@ -190,7 +191,11 @@ class JobForm(forms.ModelForm[Job]):
             "posting_url",
             "location_city",
             "location_state",
+            "location_text",
             "workplace_type",
+            "employment_type",
+            "department",
+            "posted_at",
             "salary_min",
             "salary_max",
             "description",
@@ -204,6 +209,7 @@ class JobForm(forms.ModelForm[Job]):
             "posting_url": "Job posting",
             "location_city": "City",
             "location_state": "State / region",
+            "location_text": "Location as posted",
             "salary_min": "Minimum salary",
             "salary_max": "Maximum salary",
         }
@@ -212,6 +218,7 @@ class JobForm(forms.ModelForm[Job]):
             "workplace_type": "Choose Not specified if the posting doesn't say.",
             "salary_min": "Yearly, as a whole number, e.g. 120000",
             "salary_max": "Yearly, as a whole number, e.g. 150000",
+            "location_text": "Shown when city and state are blank.",
         }
         widgets: ClassVar[dict[str, forms.Widget]] = {
             "title": forms.TextInput(attrs={"autofocus": True}),
@@ -219,6 +226,9 @@ class JobForm(forms.ModelForm[Job]):
             "salary_min": forms.NumberInput(attrs={"min": 0, "step": 1000}),
             "salary_max": forms.NumberInput(attrs={"min": 0, "step": 1000}),
             "description": forms.Textarea(attrs={"rows": 6, "class": "resize-y"}),
+            "posted_at": forms.DateTimeInput(
+                attrs={"type": "datetime-local", "step": 1}, format="%Y-%m-%dT%H:%M:%S"
+            ),
             # Enhanced by assets/js/skill-picker.js into a search box with
             # removable labels; a plain multi-select without JavaScript.
             "skills": forms.SelectMultiple(
@@ -228,6 +238,12 @@ class JobForm(forms.ModelForm[Job]):
                 }
             ),
         }
+
+    def clean_description(self) -> str:
+        description = cast(str, self.cleaned_data["description"])
+        if self.instance.description_format == "html":
+            return str(sanitize_html(description))
+        return description
 
 
 def make_job_form(data: QueryDict | None, job: Job | None = None) -> JobForm:

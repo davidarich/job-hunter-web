@@ -82,6 +82,8 @@ jobs ask for.
   on a job; only staff add them (create_company).
 - Skills must already exist (list_skills); they can be given by name.
 - Status history is kept: set_job_status records each change.
+- A job's description is plain text or HTML (see description_format). When
+  you change an HTML one, send HTML with description_format "html".
 - Nothing can be deleted through this server.
 """
 

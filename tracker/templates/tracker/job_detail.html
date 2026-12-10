@@ -21,6 +21,12 @@
           </span>
         </p>
       {% endwith %}
+      {% if job.posting_active is False %}
+        <p class="mt-2 text-xs text-rose-300">Posting closed{% if job.posting_closed_at %} {{ job.posting_closed_at|date:"M j, Y" }}{% endif %}</p>
+      {% endif %}
+      {% if job.source_synced_at %}
+        <p class="mt-2 text-xs text-ink-faint">Updated from the posting {{ job.source_synced_at|date:"M j, Y" }}</p>
+      {% endif %}
     </div>
     <a href="{% url 'tracker:job_edit' job.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
       {% include "partials/icon.html" with name="pencil" %}
@@ -38,6 +44,18 @@
       <div>
         <dt class="text-xs text-ink-faint">Workplace</dt>
         <dd class="mt-0.5 text-ink">{{ job.get_workplace_type_display|default:"Not specified" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-ink-faint">Employment type</dt>
+        <dd class="mt-0.5 text-ink">{{ job.employment_type|default:"Not specified" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-ink-faint">Department</dt>
+        <dd class="mt-0.5 text-ink">{{ job.department|default:"Not listed" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-ink-faint">Posted</dt>
+        <dd class="mt-0.5 text-ink tabular-nums">{% if job.posted_at %}<time datetime="{{ job.posted_at|date:'c' }}">{{ job.posted_at|date:"M j, Y" }}</time>{% else %}Not listed{% endif %}</dd>
       </div>
       <div>
         <dt class="text-xs text-ink-faint">Salary</dt>
@@ -93,7 +111,11 @@
 
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="description-title">
     <h2 id="description-title" class="text-base font-semibold text-ink">Job Description</h2>
-    <p class="mt-3 text-sm leading-relaxed whitespace-pre-line {% if job.description %}text-ink{% else %}text-ink-muted{% endif %}">{{ job.description|default:"No description." }}</p>
+    {% if job.description and job.description_format == "html" %}
+      <div class="rich-text mt-3 text-sm leading-relaxed text-ink">{{ job.description_html }}</div>
+    {% else %}
+      <p class="mt-3 text-sm leading-relaxed whitespace-pre-line {% if job.description %}text-ink{% else %}text-ink-muted{% endif %}">{{ job.description|default:"No description." }}</p>
+    {% endif %}
   </section>
 
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="history-title">

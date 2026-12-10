@@ -46,7 +46,7 @@
 
   <section id="connected-apps" class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="connected-apps-title">
     <h2 id="connected-apps-title" class="text-base font-semibold text-ink">Connected apps</h2>
-    <p class="mt-0.5 text-xs text-ink-faint">AI agent apps you allowed to use your account through the MCP server, by logging in from the app. Disconnecting one stops it straight away; it would have to ask you again.</p>
+    <p class="mt-0.5 text-xs text-ink-faint">Apps you allowed to use your account by logging in from the app, such as AI agents (through the MCP server). Disconnecting one stops it straight away; it would have to ask you again.</p>
     {% if connected_apps %}
       <ul class="mt-4 divide-y divide-line">
         {% for grant in connected_apps %}
@@ -56,6 +56,7 @@
               <p class="mt-0.5 text-xs text-ink-faint">
                 Connected {{ grant.created_at|date:"M j, Y" }} · {% if grant.last_used_at %}Last used {{ grant.last_used_at|date:"M j, Y" }}{% else %}Never used{% endif %}
               </p>
+              {% if grant.permissions %}<p class="mt-0.5 text-xs text-ink-muted">Can {{ grant.permissions|join:"; " }}.</p>{% endif %}
             </div>
             <form method="post" action="{% url 'accounts:api_token_revoke' grant.id %}">
               {% csrf_token %}

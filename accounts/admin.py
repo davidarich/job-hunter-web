@@ -117,6 +117,7 @@ class ApiGrantAdmin(admin.ModelAdmin[ApiGrant]):
         "name",
         "audience",
         "client",
+        "scopes",
         "created_at",
         "last_used_at",
         "revoked_at",
@@ -140,13 +141,22 @@ class ApiGrantAdmin(admin.ModelAdmin[ApiGrant]):
 @admin.register(OAuthClient)
 @final
 class OAuthClientAdmin(admin.ModelAdmin[OAuthClient]):
-    """Apps registered to connect to the MCP server (they register
-    themselves; see accounts/oauth.py). Unused ones are deleted after a
-    day; one with grants can't be deleted (revoke those under API grants)."""
+    """Apps registered to connect (see accounts/oauth.py). Those for the MCP
+    server register themselves, and unused ones are deleted after a day;
+    those for the JSON API (with allowed scopes) are registered with
+    `manage.py register_api_client`. One with grants can't be deleted
+    (revoke those under API grants)."""
 
-    list_display = ("name", "client_id", "created_at")
+    list_display = ("name", "client_id", "allowed_scopes", "created_at")
     search_fields = ("name", "client_id")
-    readonly_fields = ("id", "client_id", "name", "redirect_uris", "created_at")
+    readonly_fields = (
+        "id",
+        "client_id",
+        "name",
+        "redirect_uris",
+        "allowed_scopes",
+        "created_at",
+    )
 
     @override
     def has_add_permission(self, request: HttpRequest) -> bool:

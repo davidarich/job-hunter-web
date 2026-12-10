@@ -198,12 +198,12 @@ class FormTests(TestCase):
         response = self.client.post(reverse("tracker:job_add"), data)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Job.objects.get().posting_url, CLEAN)
-        too_long = "https://acme.com/" + "x" * 200 + "?utm_source=x"
+        too_long = "https://acme.com/" + "x" * 2000 + "?utm_source=x"
         response = self.client.post(
             reverse("tracker:job_add"), {**data, "posting_url": too_long}
         )
         self.assertEqual(response.status_code, 200)  # still too long once cleaned
-        self.assertContains(response, "at most 200 characters")
+        self.assertContains(response, "at most 2000 characters")
 
     def test_the_admin_saves_a_clean_link(self):
         root = User.objects.create_superuser("root@example.com", "x")

@@ -71,11 +71,27 @@ class JobAdmin(OwnedModelAdmin[Job]):
     list_filter = [
         "is_deleted",
         "workplace_type",
+        "posting_active",
         ("company", admin.RelatedOnlyFieldListFilter),
     ]
-    search_fields = ["title", "company__name", "location_city", "location_state"]
+    search_fields = [
+        "title",
+        "company__name",
+        "location_city",
+        "location_state",
+        "location_text",
+    ]
     autocomplete_fields = ["company", "skills"]
-    readonly_fields = ["id", "date_added", "creation_source"]
+    readonly_fields = [
+        "id",
+        "date_added",
+        "creation_source",
+        "description_format",
+        "posting_active",
+        "posting_closed_at",
+        "source_job_id",
+        "source_synced_at",
+    ]
     inlines = [ApplicationInline]
     # The posting link (Job's only URL field) is cleaned of tracking
     # parameters here too, as in the app's form.

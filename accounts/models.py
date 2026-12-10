@@ -11,6 +11,7 @@ from django.db import models
 from django.utils import timezone
 
 from .fields import PHONE_NUMBER_EXAMPLE, PhoneNumberField
+from .scopes import describe
 
 
 def normalize_email(email: str) -> str:
@@ -144,6 +145,9 @@ class OAuthClient(models.Model):
     Clients are public: there's no secret, since anyone can register one.
     The name is self-reported, so the consent page says so. See
     accounts/oauth.py.
+
+    The exception is a client an administrator registers for the JSON API
+    (`manage.py register_api_client`): only those have allowed_scopes.
     """
 
     id: models.UUIDField[uuid.UUID] = models.UUIDField(
@@ -153,6 +157,11 @@ class OAuthClient(models.Model):
     name: models.CharField[str] = models.CharField(max_length=100)
     # The URLs the authorization code may be sent to (a list of strings).
     redirect_uris: models.JSONField[list[str]] = models.JSONField(default=list)
+    # What it may ask for on the JSON API (accounts/scopes.py). Empty, as for
+    # every self-registered client: it can't use the JSON API at all.
+    allowed_scopes: models.JSONField[list[str]] = models.JSONField(
+        default=list, blank=True
+    )
     created_at: models.DateTimeField[datetime] = models.DateTimeField(
         auto_now_add=True, db_index=True
     )
@@ -186,6 +195,9 @@ class ApiGrant(models.Model):
     "Connected apps". Its tokens work only with the MCP server, and an API
     grant's only with the API (the MCP spec forbids accepting tokens issued
     for another service).
+
+    A client an administrator registered can also be allowed into the JSON
+    API this way, limited to the grant's scopes.
     """
 
     class Audience(models.TextChoices):
@@ -207,7 +219,11 @@ class ApiGrant(models.Model):
         default=Audience.API,
         help_text="The service its tokens work with.",
     )
-    # The OAuth client it was made for (MCP grants only). Its refresh tokens
+    # What a connected app may do on the JSON API (accounts/scopes.py). None:
+    # not limited, as for tokens made on the API tokens page. (MCP grants
+    # don't use scopes.)
+    scopes: models.JSONField[list[str] | None] = models.JSONField(null=True, blank=True)
+    # The OAuth client it was made for, if any. Its refresh tokens
     # work only with that client's client_id, so the client can't be deleted
     # while it has grants.
     client: models.ForeignKey[OAuthClient | None] = models.ForeignKey(
@@ -230,10 +246,23 @@ class ApiGrant(models.Model):
     class Meta:
         ordering: ClassVar[list[str]] = ["-created_at"]
         verbose_name: ClassVar[str] = "API grant"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            # An app's API access is never unlimited by mistake.
+            models.CheckConstraint(
+                condition=~models.Q(audience="api", client__isnull=False)
+                | models.Q(scopes__isnull=False),
+                name="accounts_apigrant_app_has_scopes",
+            ),
+        ]
 
     @override
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def permissions(self) -> list[str]:
+        """What a scoped grant allows, in words."""
+        return describe(self.scopes or [])
 
 
 class ApiToken(models.Model):
@@ -275,7 +304,7 @@ class ApiToken(models.Model):
 
 class AuthorizationCode(models.Model):
     """A one-time code from the consent page, which the OAuth client swaps at
-    the token endpoint, with its PKCE code verifier, for an MCP grant's first
+    the token endpoint, with its PKCE code verifier, for a new grant's first
     tokens. Stored like ApiToken: a prefix to find it and a SHA-256 hash.
     """
 
@@ -293,8 +322,11 @@ class AuthorizationCode(models.Model):
     redirect_uri: models.CharField[str] = models.CharField(max_length=2000)
     # base64url(SHA-256(code_verifier)): PKCE's S256 method (RFC 7636).
     code_challenge: models.CharField[str] = models.CharField(max_length=128)
-    # The RFC 8707 resource the tokens are for (the MCP server's URL).
+    # The RFC 8707 resource the tokens are for (the MCP server's URL, or the
+    # JSON API's).
     resource: models.CharField[str] = models.CharField(max_length=2000)
+    # What the user allowed, for the JSON API.
+    scopes: models.JSONField[list[str]] = models.JSONField(default=list, blank=True)
     created_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now_add=True)
     expires_at: models.DateTimeField[datetime] = models.DateTimeField(db_index=True)
     used_at: models.DateTimeField[datetime | None] = models.DateTimeField(

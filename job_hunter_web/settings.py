@@ -153,6 +153,11 @@ LOGOUT_REDIRECT_URL = "tracker:login"
 OAUTH_ISSUER = os.environ.get("DJANGO_OAUTH_ISSUER", "http://localhost:8000").rstrip(
     "/"
 )
+# The JSON API's identifier as an OAuth resource (RFC 8707), which a registered
+# app sends when it asks for access to it. Every container needs the same one.
+API_RESOURCE_URL = os.environ.get(
+    "DJANGO_API_RESOURCE_URL", f"{OAUTH_ISSUER}/api/v1"
+).rstrip("/")
 MCP_RESOURCE_URL = os.environ.get(
     "DJANGO_MCP_RESOURCE_URL", "http://localhost:8002/mcp"
 ).rstrip("/")
