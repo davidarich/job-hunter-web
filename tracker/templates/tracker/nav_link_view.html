@@ -19,4 +19,12 @@
 {# Without allow-top-navigation, the framed site can't redirect the app. #}
 <iframe src="{{ link.url }}" title="{{ link.name }}" class="min-h-0 w-full flex-1 bg-white"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+{# A loading frame paints white, so it stays hidden until it has loaded. Inline, so that it runs before the load event can fire; without JavaScript the frame is never hidden. #}
+<script>
+  {
+    const frame = document.currentScript.previousElementSibling;
+    frame.classList.add("invisible");
+    frame.addEventListener("load", () => frame.classList.remove("invisible"), { once: true });
+  }
+</script>
 {% endblock %}
