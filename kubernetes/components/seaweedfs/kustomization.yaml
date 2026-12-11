@@ -1,0 +1,10 @@
+# SeaweedFS in the cluster: S3-compatible storage for uploads, as one pod with a
+# persistent volume. Enable it in ../../kustomization.yaml (`components:`) and
+# set DJANGO_S3_ACCESS_KEY_ID and DJANGO_S3_SECRET_ACCESS_KEY in secrets.env.
+# Enable components/s3 too, so that the app uses it. One replica has no
+# redundancy: back up its volume.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - seaweedfs.yaml

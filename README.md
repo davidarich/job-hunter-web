@@ -588,7 +588,7 @@ postgres://<user>:<password>@<host>:<port>/<database>?sslmode=require
   error.
 
 With PostgreSQL, the database takes the place of the SQLite file only:
-uploaded files are still stored in `DJANGO_MEDIA_ROOT`.
+uploaded files are stored separately (below).
 
 ### In development
 
@@ -633,7 +633,43 @@ shell script isn't executable after a checkout, run it with
   pg_restore --clean --if-exists --dbname=$env:DJANGO_DATABASE_URL job_hunter_web.dump
   ```
 
-  Back up `DJANGO_MEDIA_ROOT` too, for uploaded files.
+  Back up the uploaded files too: `DJANGO_MEDIA_ROOT`, or the S3 bucket.
+
+## Uploaded files in S3
+
+Resumes, profile photos and other uploads are kept in `DJANGO_MEDIA_ROOT` unless
+`DJANGO_S3_BUCKET` is set, which puts them in S3-compatible storage instead: AWS
+S3, [SeaweedFS](https://github.com/seaweedfs/seaweedfs) or another service. Keep
+the bucket private. The app serves the files itself, after checking who is
+asking, so browsers never connect to the bucket.
+
+| Variable                      | Purpose                                                              |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `DJANGO_S3_BUCKET`            | The bucket, which must exist                                         |
+| `DJANGO_S3_ENDPOINT_URL`      | The service, e.g. `http://s3:8333`; leave unset for AWS              |
+| `DJANGO_S3_REGION`            | The region (default `us-east-1` with an endpoint)                    |
+| `DJANGO_S3_ADDRESSING_STYLE`  | `path`, `virtual` or `auto` (default `path` with an endpoint)        |
+| `DJANGO_S3_ACCESS_KEY_ID`     | Access key; without keys, the usual `AWS_*` variables or an IAM role |
+| `DJANGO_S3_SECRET_ACCESS_KEY` | Secret key                                                           |
+
+For Docker Compose, the `s3` profile runs SeaweedFS (see the top of
+`compose.yaml`); for Kubernetes, see
+[Uploads in S3](kubernetes/README.md#uploads-in-s3).
+
+To move existing files, set the variables and run this where
+`DJANGO_MEDIA_ROOT` still holds them (with Compose, `docker compose exec web`):
+
+```powershell
+python manage.py migrate_uploads --dry-run  # report only
+python manage.py migrate_uploads
+```
+
+Files keep their names, so the database doesn't change. It's safe to run again,
+and the originals are kept. Until a file is copied, downloading it gives a "not
+found" page.
+
+`./scripts/test-s3.ps1` (Windows) or `./scripts/test-s3.sh` (Linux and macOS)
+runs the tests with uploads in a throwaway SeaweedFS container.
 
 ## Docker
 

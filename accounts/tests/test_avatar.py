@@ -2,9 +2,9 @@
 
 import tempfile
 from io import BytesIO
-from pathlib import Path
 from typing import ClassVar, override
 
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -63,7 +63,7 @@ class AvatarTests(TestCase):
         return response.content.decode()
 
     def stored_image(self) -> Image.Image:
-        with Image.open(self.user.avatar.path) as image:
+        with self.user.avatar.open("rb") as file, Image.open(file) as image:
             _ = image.load()
             return image.copy()
 
@@ -73,7 +73,7 @@ class AvatarTests(TestCase):
         self.assertRegex(
             self.user.avatar.name, rf"^avatars/{self.user.id}/[0-9a-f]{{32}}\.webp$"
         )
-        with Image.open(self.user.avatar.path) as stored:
+        with self.user.avatar.open("rb") as file, Image.open(file) as stored:
             self.assertEqual(stored.format, "WEBP")
         self.assertEqual(self.stored_image().size, (AVATAR_SIZE, AVATAR_SIZE))
 
@@ -111,19 +111,19 @@ class AvatarTests(TestCase):
 
     def test_replacing_a_photo_deletes_the_old_file(self):
         _ = self.upload(image_upload())
-        old_path = Path(self.user.avatar.path)
+        old_name = self.user.avatar.name
         _ = self.upload(image_upload((300, 600)))
-        self.assertFalse(old_path.exists())
-        self.assertTrue(Path(self.user.avatar.path).exists())
+        self.assertFalse(default_storage.exists(old_name))
+        self.assertTrue(default_storage.exists(self.user.avatar.name))
 
     def test_remove_deletes_the_file_and_clears_the_photo(self):
         _ = self.upload(image_upload())
-        path = Path(self.user.avatar.path)
+        name = self.user.avatar.name
         response = self.client.post(reverse("accounts:avatar_remove"), follow=True)
         self.assertContains(response, "Your photo has been removed.")
         self.user.refresh_from_db()
         self.assertFalse(self.user.avatar)
-        self.assertFalse(path.exists())
+        self.assertFalse(default_storage.exists(name))
 
     def test_photo_is_served_only_to_its_owner(self):
         _ = self.upload(image_upload())
@@ -180,38 +180,38 @@ class AvatarCleanupTests(TransactionTestCase):
         _ = cls.enterClassContext(override_settings(MEDIA_ROOT=cls.media.name))
         super().setUpClass()
 
-    def user_with_photo(self, email: str) -> tuple[User, Path]:
+    def user_with_photo(self, email: str) -> tuple[User, str]:
         user = User.objects.create_user(email, "x")
         self.client.force_login(user)
         _ = self.client.post(
             reverse("accounts:avatar_upload"), {"photo": image_upload()}
         )
         user.refresh_from_db()
-        path = Path(user.avatar.path)
-        self.assertTrue(path.exists())
-        return user, path
+        name = user.avatar.name
+        self.assertTrue(default_storage.exists(name))
+        return user, name
 
     def test_deleting_a_user_deletes_their_photo(self):
-        user, path = self.user_with_photo("ada@example.com")
+        user, name = self.user_with_photo("ada@example.com")
         _ = user.delete()
-        self.assertFalse(path.exists())
+        self.assertFalse(default_storage.exists(name))
 
     def test_bulk_deleting_users_deletes_their_photos(self):
-        _, ada_path = self.user_with_photo("ada@example.com")
-        _, bob_path = self.user_with_photo("bob@example.com")
+        _, ada_name = self.user_with_photo("ada@example.com")
+        _, bob_name = self.user_with_photo("bob@example.com")
         _ = User.objects.filter(
             email__in=["ada@example.com", "bob@example.com"]
         ).delete()
-        self.assertFalse(ada_path.exists())
-        self.assertFalse(bob_path.exists())
+        self.assertFalse(default_storage.exists(ada_name))
+        self.assertFalse(default_storage.exists(bob_name))
 
     def test_a_rolled_back_deletion_keeps_the_photo(self):
-        user, path = self.user_with_photo("ada@example.com")
+        user, name = self.user_with_photo("ada@example.com")
         with self.assertRaises(RuntimeError), transaction.atomic():
             _ = user.delete()
             raise RuntimeError("roll back")
         self.assertTrue(User.objects.filter(email="ada@example.com").exists())
-        self.assertTrue(path.exists())
+        self.assertTrue(default_storage.exists(name))
 
     def test_deleting_a_user_without_a_photo_is_fine(self):
         user = User.objects.create_user("new@example.com", "x")
@@ -220,6 +220,6 @@ class AvatarCleanupTests(TransactionTestCase):
 
     def test_other_users_photos_are_kept(self):
         user, _ = self.user_with_photo("ada@example.com")
-        _, other_path = self.user_with_photo("bob@example.com")
+        _, other_name = self.user_with_photo("bob@example.com")
         _ = user.delete()
-        self.assertTrue(other_path.exists())
+        self.assertTrue(default_storage.exists(other_name))

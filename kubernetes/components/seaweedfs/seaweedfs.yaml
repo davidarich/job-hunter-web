@@ -1,0 +1,151 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: job-hunter-web-seaweedfs
+  labels:
+    app.kubernetes.io/name: job-hunter-web
+    app.kubernetes.io/component: seaweedfs
+spec:
+  serviceName: job-hunter-web-seaweedfs
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: job-hunter-web
+      app.kubernetes.io/component: seaweedfs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: job-hunter-web
+        app.kubernetes.io/component: seaweedfs
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        # The seaweed user in the official image
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.57
+          imagePullPolicy: IfNotPresent
+          # Without keys SeaweedFS would let anyone in, so it refuses to start.
+          # The flags turn off what the app doesn't use, and usage reporting.
+          command:
+            - sh
+            - -c
+            - |
+              if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+                echo "The S3 keys in job-hunter-web-secrets are empty." >&2
+                exit 1
+              fi
+              exec /entrypoint.sh mini -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -webdav=false -admin.ui=false -vector=false -master.telemetry=false
+          ports:
+            - name: s3
+              containerPort: 8333
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: job-hunter-web-secrets
+                  key: DJANGO_S3_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: job-hunter-web-secrets
+                  key: DJANGO_S3_SECRET_ACCESS_KEY
+            # Created on start; the same as DJANGO_S3_BUCKET in components/s3.
+            - name: S3_BUCKET
+              value: job-hunter-web
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: job-hunter-web
+          app.kubernetes.io/component: seaweedfs
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: job-hunter-web-seaweedfs
+  labels:
+    app.kubernetes.io/name: job-hunter-web
+    app.kubernetes.io/component: seaweedfs
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: job-hunter-web
+    app.kubernetes.io/component: seaweedfs
+  ports:
+    - name: s3
+      port: 8333
+      targetPort: s3
+---
+# Only the app's pods reach the S3 port. SeaweedFS's other ports, which need no
+# login, accept nothing (see default-deny-ingress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: job-hunter-web-seaweedfs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: job-hunter-web
+      app.kubernetes.io/component: seaweedfs
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [web, api, mcp]
+      ports:
+        - port: s3

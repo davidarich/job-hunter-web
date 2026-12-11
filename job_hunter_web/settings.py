@@ -12,6 +12,7 @@ import django_stubs_ext
 from django.core.exceptions import ImproperlyConfigured
 
 from job_hunter_web.database import database_settings
+from job_hunter_web.storage import storage_settings
 
 # Let Django classes such as ModelAdmin take type arguments at runtime
 # (e.g. ModelAdmin[Company]), as the type stubs expect.
@@ -244,6 +245,9 @@ TAILWIND_CLI_VERSION = "4.3.5"
 
 MEDIA_URL = "uploads/"
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "uploads"))
+# On disk under MEDIA_ROOT, or in S3-compatible storage when DJANGO_S3_BUCKET is
+# set. See job_hunter_web/storage.py.
+STORAGES = storage_settings(os.environ)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/stable/ref/settings/#default-auto-field

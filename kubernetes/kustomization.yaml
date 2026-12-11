@@ -31,9 +31,14 @@ resources:
 # components/postgres adds a PostgreSQL StatefulSet, for when there's no
 # managed database: point DJANGO_DATABASE_URL in secrets.env at it (see the
 # example).
+#
+# components/s3 keeps uploads in S3-compatible storage instead of on a volume,
+# and components/seaweedfs runs such storage in the cluster.
 # components:
 #   - components/secrets-env
 #   - components/postgres
+#   - components/seaweedfs
+#   - components/s3
 
 # The manifests use the image names job-hunter-web, job-hunter-web-api and
 # job-hunter-web-mcp: the three targets of the Dockerfile (web, api and mcp).

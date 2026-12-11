@@ -1,6 +1,7 @@
 Django>=5.2,<7.0
 django-stubs-ext>=6.1
 django-ninja>=1.8
+django-storages[s3]>=1.14.6
 django-tailwind-cli>=4.10
 dateparser>=1.5
 dj-database-url>=3.0

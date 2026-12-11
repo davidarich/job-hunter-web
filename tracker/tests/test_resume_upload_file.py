@@ -1,8 +1,8 @@
 """Uploaded resume PDFs are kept (uploads/resumes/) and can be downloaded."""
 
-from pathlib import Path
 from typing import ClassVar, override
 
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase
@@ -29,14 +29,20 @@ def resume_pdf(text: str = "EXPERIENCE") -> bytes:
     )
 
 
+def stored_resumes(user: User) -> list[str]:
+    try:
+        return default_storage.listdir(f"resumes/{user.id}")[1]
+    except FileNotFoundError:  # on disk, before the first upload
+        return []
+
+
 class ResumeFileTests(TestCase):
-    media: ClassVar[Path]
     user: ClassVar[User]
 
     @classmethod
     @override
     def setUpClass(cls) -> None:
-        cls.media = temporary_media(cls)
+        _ = temporary_media(cls)
         super().setUpClass()
 
     @classmethod
@@ -60,26 +66,26 @@ class ResumeFileTests(TestCase):
         self.assertNotIn(
             "Jane", resume.file.name
         )  # the original name stays out of the path
-        self.assertEqual(Path(resume.file.path).read_bytes(), data)
-        self.assertTrue(Path(resume.file.path).is_relative_to(self.media / "resumes"))
+        with resume.file.open("rb") as file:
+            self.assertEqual(file.read(), data)
         self.assertEqual(resume.file_name, "Jane Doe - Resume.pdf")
         self.assertIsNotNone(resume.file_uploaded_at)
 
     def test_files_that_cannot_be_read_are_not_saved(self):
-        before = set(self.media.rglob("*.pdf"))
+        before = stored_resumes(self.user)
         self.upload(build_pdf([[]]))  # no text
         self.upload(b"not a pdf", "notes.txt")
         self.assertFalse(resume_for(self.user).file)
-        self.assertEqual(set(self.media.rglob("*.pdf")), before)
+        self.assertEqual(stored_resumes(self.user), before)
 
     def test_a_new_upload_replaces_and_deletes_the_old_file(self):
         self.upload(resume_pdf("EXPERIENCE"), "old.pdf")
-        old_path = Path(resume_for(self.user).file.path)
+        old_name = resume_for(self.user).file.name
         self.upload(resume_pdf("WORK HISTORY"), "new.pdf")
         resume = resume_for(self.user)
         self.assertEqual(resume.file_name, "new.pdf")
-        self.assertFalse(old_path.exists())
-        self.assertTrue(Path(resume.file.path).exists())
+        self.assertFalse(default_storage.exists(old_name))
+        self.assertTrue(default_storage.exists(resume.file.name))
 
     def test_resume_page_links_to_the_uploaded_file(self):
         self.assertNotIn(
@@ -129,24 +135,24 @@ class ResumeFileDeletionTests(TransactionTestCase):
         _ = temporary_media(cls)
         super().setUpClass()
 
-    def user_with_resume(self) -> tuple[User, Path]:
+    def user_with_resume(self) -> tuple[User, str]:
         user = User.objects.create_user("ada@example.com", "x")
         self.client.force_login(user)
         _ = self.client.post(
             UPLOAD, {"file": SimpleUploadedFile("cv.pdf", resume_pdf())}
         )
-        path = Path(resume_for(user).file.path)
-        self.assertTrue(path.exists())
-        return user, path
+        name = resume_for(user).file.name
+        self.assertTrue(default_storage.exists(name))
+        return user, name
 
     def test_deleting_a_user_deletes_their_resume_file(self):
-        user, path = self.user_with_resume()
+        user, name = self.user_with_resume()
         _ = user.delete()
-        self.assertFalse(path.exists())
+        self.assertFalse(default_storage.exists(name))
 
     def test_a_rolled_back_deletion_keeps_the_file(self):
-        user, path = self.user_with_resume()
+        user, name = self.user_with_resume()
         with self.assertRaises(RuntimeError), transaction.atomic():
             _ = user.delete()
             raise RuntimeError("roll back")
-        self.assertTrue(path.exists())
+        self.assertTrue(default_storage.exists(name))

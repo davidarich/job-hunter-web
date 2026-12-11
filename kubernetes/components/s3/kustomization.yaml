@@ -1,0 +1,18 @@
+# Keep uploads in S3-compatible storage instead of on a shared volume, so no
+# ReadWriteMany storage class is needed. As set here it uses
+# components/seaweedfs; for another service, change the endpoint (empty for AWS)
+# and bucket, which must exist. Set the keys in secrets.env, unless the pods get
+# them from an IAM role. Moving existing files: see README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: job-hunter-web-config
+    behavior: merge
+    literals:
+      - DJANGO_S3_BUCKET=job-hunter-web
+      - DJANGO_S3_ENDPOINT_URL=http://job-hunter-web-seaweedfs:8333
+
+patches:
+  - path: remove-uploads-volume.yaml
+  - path: delete-uploads-pvc.yaml

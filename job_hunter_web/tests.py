@@ -1,11 +1,14 @@
 """Choosing the database: SQLite by default, PostgreSQL by DJANGO_DATABASE_URL."""
 
 from pathlib import Path
+from typing import cast
 
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from .database import database_settings
+from .s3 import PrivateS3Storage
+from .storage import storage_settings
 
 BASE = Path("/srv/app")
 
@@ -75,3 +78,47 @@ class DatabaseSettingsTests(SimpleTestCase):
             with self.assertRaises(ImproperlyConfigured) as caught:
                 _ = database_settings({"DJANGO_DATABASE_URL": url}, BASE)
             self.assertNotIn("secret", str(caught.exception))  # never echo the password
+
+
+class StorageSettingsTests(SimpleTestCase):
+    def options(self, **environ: str) -> dict[str, object]:
+        default = storage_settings({"DJANGO_S3_BUCKET": "uploads", **environ})
+        return cast(dict[str, object], default["default"]["OPTIONS"])
+
+    def test_local_disk_without_a_bucket(self):
+        for environ in ({}, {"DJANGO_S3_BUCKET": "  "}):
+            self.assertEqual(
+                storage_settings(environ)["default"]["BACKEND"],
+                "django.core.files.storage.FileSystemStorage",
+            )
+
+    def test_aws_uses_boto3s_own_credentials(self):
+        options = self.options()
+        self.assertIsNone(options["endpoint_url"])
+        self.assertIsNone(options["region_name"])
+        self.assertNotIn("access_key", options)
+
+    def test_another_service(self):
+        options = self.options(
+            DJANGO_S3_ENDPOINT_URL="http://s3:8333",
+            DJANGO_S3_ACCESS_KEY_ID="id",
+            DJANGO_S3_SECRET_ACCESS_KEY="secret",
+        )
+        self.assertEqual(options["endpoint_url"], "http://s3:8333")
+        self.assertEqual(options["region_name"], "us-east-1")
+        self.assertEqual(
+            (options["access_key"], options["secret_key"]), ("id", "secret")
+        )
+
+    def test_mistakes_are_refused(self):
+        for environ in (
+            {"DJANGO_S3_ACCESS_KEY_ID": "id"},
+            {"DJANGO_S3_ADDRESSING_STYLE": "sideways"},
+        ):
+            with self.subTest(environ), self.assertRaises(ImproperlyConfigured):
+                _ = self.options(**environ)
+
+    @override_settings(MEDIA_URL="uploads/")
+    def test_file_urls_are_the_apps_own_never_the_buckets(self):
+        storage = PrivateS3Storage(bucket_name="uploads")
+        self.assertEqual(storage.url("files/a b.pdf"), "/uploads/files/a%20b.pdf")

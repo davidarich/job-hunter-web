@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: job-hunter-web-web
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          volumeMounts:
+            - mountPath: /app/data/uploads
+              $patch: delete
+      volumes:
+        - name: uploads
+          $patch: delete

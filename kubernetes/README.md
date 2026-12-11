@@ -19,6 +19,8 @@ database.
 | `network-policy.yaml`     | Denies connections into the namespace except to the app's HTTP ports                                  |
 | `components/secrets-env/` | The `job-hunter-web-secrets` Secret, generated from `secrets.env` (not committed; see the example)       |
 | `components/postgres/`    | Optional: PostgreSQL in the cluster (a StatefulSet), when there's no managed database                 |
+| `components/s3/`          | Optional: keep uploads in S3-compatible storage instead of on the volume                              |
+| `components/seaweedfs/`   | Optional: S3-compatible storage in the cluster ([SeaweedFS](https://github.com/seaweedfs/seaweedfs))  |
 
 ## What you need
 
@@ -38,7 +40,8 @@ database.
 - **PostgreSQL**: a managed database, or `components/postgres`. SQLite won't
   work, since the pods run on several nodes.
 - **A ReadWriteMany storage class** for uploads, since every web replica mounts
-  them (see `uploads-pvc.yaml` for running one web replica instead).
+  them (see `uploads-pvc.yaml` for running one web replica instead). Not needed
+  with [uploads in S3](#uploads-in-s3).
 - **An ingress controller** that terminates TLS, and a certificate (e.g. from
   cert-manager) in the `job-hunter-web-tls` secret.
 - **metrics-server**, for the autoscalers.
@@ -148,11 +151,36 @@ replace it for each release (with Argo CD, make it a sync hook).
   limits from `X-Forwarded-For`. Raise the count for each further proxy or load
   balancer that adds to that header.
 
+## Uploads in S3
+
+For SeaweedFS in the cluster, set the two `DJANGO_S3_*` keys in `secrets.env`
+and enable `components/seaweedfs` and `components/s3`. For another S3 service,
+enable only `components/s3`, and set its endpoint and bucket there.
+
+To move an installation that has files on the volume, copy them while the pods
+still mount it:
+
+1. Enable `components/seaweedfs` only (skip this for another service) and apply.
+2. Copy the files, giving the command the settings the app will use (the keys
+   come from the Secret, which the pods already have):
+
+   ```powershell
+   kubectl -n job-hunter-web exec deployment/job-hunter-web-web -- env DJANGO_S3_BUCKET=job-hunter-web DJANGO_S3_ENDPOINT_URL=http://job-hunter-web-seaweedfs:8333 python manage.py migrate_uploads
+   ```
+
+3. Run it again just before switching, to catch new uploads, then enable
+   `components/s3` and apply.
+
+`kubectl apply` leaves the old `job-hunter-web-uploads` claim in the cluster:
+delete it once you've checked the files. A GitOps tool that prunes would delete
+it on switching, so turn pruning off for it until then.
+
 ## Backups
 
 Back up the database (as in the main README's
 [PostgreSQL in production](../README.md#in-production)) and the uploads
-volume, e.g. with your storage's snapshots or Velero. With
+volume (or the S3 bucket, or SeaweedFS's volume), e.g. with your storage's
+snapshots or Velero. With
 `components/postgres`:
 
 ```powershell

@@ -23,7 +23,19 @@
 #
 # To use a PostgreSQL server elsewhere (e.g. a managed one), set only
 # DJANGO_DATABASE_URL, to that server, and leave out the profile.
-# Uploaded files stay on the job-hunter-web-data volume either way.
+# Uploaded files stay on the job-hunter-web-data volume either way, unless
+# DJANGO_S3_BUCKET puts them in S3-compatible storage. The `s3` profile adds a
+# SeaweedFS container for it (data on the job-hunter-web-s3 volume). Choose the
+# keys, which the app and SeaweedFS then share:
+#
+#   DJANGO_SECRET_KEY="<a long random string>" \
+#   DJANGO_S3_BUCKET="job-hunter-web" \
+#   DJANGO_S3_ENDPOINT_URL="http://s3:8333" \
+#   DJANGO_S3_ACCESS_KEY_ID="<an access key>" \
+#   DJANGO_S3_SECRET_ACCESS_KEY="<a long random string>" \
+#   docker compose --profile s3 up -d --build
+#
+# For S3 elsewhere, set the DJANGO_S3_* variables for it and leave out the profile.
 
 services:
   web:
@@ -42,12 +54,22 @@ services:
       DJANGO_TRUSTED_PROXY_COUNT: ${DJANGO_TRUSTED_PROXY_COUNT:-0}
       # Empty: the login cookie goes to this host only (see the README).
       DJANGO_SESSION_COOKIE_DOMAIN: ${DJANGO_SESSION_COOKIE_DOMAIN:-}
+      # Empty bucket: uploads are kept on the data volume.
+      DJANGO_S3_BUCKET: ${DJANGO_S3_BUCKET:-}
+      DJANGO_S3_ENDPOINT_URL: ${DJANGO_S3_ENDPOINT_URL:-}
+      DJANGO_S3_REGION: ${DJANGO_S3_REGION:-}
+      DJANGO_S3_ADDRESSING_STYLE: ${DJANGO_S3_ADDRESSING_STYLE:-}
+      DJANGO_S3_ACCESS_KEY_ID: ${DJANGO_S3_ACCESS_KEY_ID:-}
+      DJANGO_S3_SECRET_ACCESS_KEY: ${DJANGO_S3_SECRET_ACCESS_KEY:-}
     volumes:
       - job-hunter-web-data:/app/data
     depends_on:
       db:
         condition: service_healthy
         required: false  # only with the postgres profile
+      s3:
+        condition: service_healthy
+        required: false  # only with the s3 profile
     healthcheck:
       test:
         - CMD
@@ -122,8 +144,39 @@ services:
       retries: 12
     restart: unless-stopped
 
+  s3:
+    image: chrislusf/seaweedfs:4.57
+    profiles: ["s3"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${DJANGO_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${DJANGO_S3_SECRET_ACCESS_KEY:-}
+      S3_BUCKET: ${DJANGO_S3_BUCKET:-}  # created on start
+    # Without keys SeaweedFS would let anyone in, so it refuses to start. The
+    # other flags turn off what the app doesn't use, and usage reporting.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -z "$$AWS_ACCESS_KEY_ID" ] || [ -z "$$AWS_SECRET_ACCESS_KEY" ] || [ -z "$$S3_BUCKET" ]; then
+          echo "Set DJANGO_S3_BUCKET, DJANGO_S3_ACCESS_KEY_ID and DJANGO_S3_SECRET_ACCESS_KEY." >&2
+          exit 1
+        fi
+        exec /entrypoint.sh mini -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -webdav=false -admin.ui=false -vector=false -master.telemetry=false
+    volumes:
+      - job-hunter-web-s3:/data
+    # Not published on the host: only the app's containers reach it.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   job-hunter-web-data:
     name: job-hunter-web-data
   job-hunter-web-pg:
     name: job-hunter-web-pg
+  job-hunter-web-s3:
+    name: job-hunter-web-s3
