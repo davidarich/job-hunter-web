@@ -1,11 +1,28 @@
 {% comment %}
   The jobs the user hasn't applied to that best match their resume skills
   (tracker/matching.py). Context: skill_matches (SkillMatch list),
-  has_resume_skills.
+  has_resume_skills, skill_match_criteria (each group of the user's criteria
+  in words), skill_match_filtered (whether any criteria apply).
 {% endcomment %}
 <section id="skill-matches" class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="skill-matches-title">
-  <h2 id="skill-matches-title" class="text-base font-semibold text-ink">Best skill matches</h2>
-  <p class="mt-0.5 text-xs text-ink-faint">Jobs you haven't applied to yet, by how many of their skills are on your resume.</p>
+  <div class="flex items-start justify-between gap-4">
+    <div>
+      <h2 id="skill-matches-title" class="text-base font-semibold text-ink">Best skill matches</h2>
+      <p class="mt-0.5 text-xs text-ink-faint">Jobs you haven't applied to yet, by how many of their skills are on your resume.</p>
+    </div>
+    <a href="{% url 'tracker:skill_match_settings' %}" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-white/5 hover:text-ink focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      {% include "partials/icon.html" with name="sliders" class="size-3.5" %}
+      Criteria
+    </a>
+  </div>
+  {% if skill_match_criteria %}
+    <div class="mt-3 rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-xs text-ink-muted" data-skill-match-criteria>
+      <p class="font-medium text-ink">Only jobs that match{% if skill_match_criteria|length > 1 %} any of{% endif %}:</p>
+      <ul class="mt-1 grid gap-0.5">
+        {% for criteria in skill_match_criteria %}<li>{% if not forloop.first %}<span class="font-semibold text-accent uppercase">or </span>{% endif %}{{ criteria }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
   {% if skill_matches %}
     <ol class="mt-4 divide-y divide-line">
       {% for match in skill_matches %}
@@ -29,6 +46,8 @@
     <p class="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-faint">
       <a href="{% url 'tracker:resume' %}#skills" class="text-ink-muted underline underline-offset-2 hover:text-ink">Add skills to your resume</a> to see which jobs match them.
     </p>
+  {% elif skill_match_filtered %}
+    <p class="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-faint">None of the jobs you haven't applied to that fit your criteria share skills with your resume. <a href="{% url 'tracker:skill_match_settings' %}" class="text-ink-muted underline underline-offset-2 hover:text-ink">Change the criteria</a></p>
   {% else %}
     <p class="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-faint">None of the jobs you haven't applied to share skills with your resume.</p>
   {% endif %}

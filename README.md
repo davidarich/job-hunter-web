@@ -8,6 +8,22 @@ Job application tracker written in Python using the Django framework.
 
 - **Dashboard** with an area chart of your jobs by status over the past two
   weeks.
+- **Best skill matches** on the dashboard: the jobs you haven't applied to,
+  ranked by how many of their skills are on your resume. **Criteria** (the
+  button on the card) limits them with groups of rules: a job must satisfy
+  every rule in at least one group, so "(location contains Pittsburgh and
+  hybrid) or (location is any of USA, United States and remote)" is two
+  groups. Rules can use almost any job field (title, company, location,
+  workplace type, skills, salary, dates and more) with operators such as
+  contains, equals, starts/ends with, is any of, between, is blank, and their
+  negations. The fields and operators are defined in
+  `tracker/match_criteria.py`.
+- **Advanced Search** on every list (jobs, companies, skills, and the
+  navigation links and categories): the link next to a list's search replaces
+  its search and filters with the same criteria builder, with each list's own
+  fields (for jobs, also status and last updated). The criteria aren't saved:
+  they're in the page's address, so paging, sorting and bookmarks keep them.
+  **Basic Search** returns to the usual search.
 - **Jobs page** with three views of the same jobs:
   - **Table:** search, filters, sorting and paging.
   - **List:** large cards with each job's details, skills and a collapsible

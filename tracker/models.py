@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import PurePath
-from typing import ClassVar, cast, override
+from typing import TYPE_CHECKING, ClassVar, cast, override
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -21,6 +21,9 @@ from .richtext import sanitize_html
 
 # The user model's app label and name, for foreign keys (settings are untyped).
 USER_MODEL = cast(str, settings.AUTH_USER_MODEL)
+
+if TYPE_CHECKING:
+    from django.db.models.manager import RelatedManager
 
 
 class CreationSource(models.TextChoices):
@@ -691,3 +694,65 @@ class NavLink(models.Model):
     @property
     def is_internal(self) -> bool:
         return self.link_type == self.LinkType.INTERNAL.value
+
+
+# --- Best skill matches settings -----------------------------------------------------
+# The dashboard's best skill matches can be limited to the jobs that pass any one
+# of a user's groups of rules (OR between groups, AND between a group's rules;
+# see tracker/match_criteria.py). Both are owned by the user, through the group.
+
+
+class SkillMatchGroup(models.Model):
+    """One OR-branch of a user's skill match criteria: a job passes it when it
+    passes all of the group's rules."""
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    user_owner: models.ForeignKey[User] = models.ForeignKey(
+        USER_MODEL, on_delete=models.CASCADE, related_name="skill_match_groups"
+    )
+    # Lowest first.
+    position: models.PositiveSmallIntegerField[int] = models.PositiveSmallIntegerField(
+        default=0
+    )
+    # The reverse of SkillMatchRule.group.
+    rules: ClassVar["RelatedManager[SkillMatchRule]"]
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["position", "id"]
+
+    @override
+    def __str__(self) -> str:
+        return f"Skill match group {self.position + 1}"
+
+
+class SkillMatchRule(models.Model):
+    """One condition on a job, such as "location contains Pittsburgh". `field`
+    and `operator` are keys of the criteria registry (tracker/match_criteria.py),
+    which also says how `value` and `value2` are read: a list ("in") is comma
+    separated and a range ("between") uses both."""
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    group: models.ForeignKey[SkillMatchGroup] = models.ForeignKey(
+        SkillMatchGroup, on_delete=models.CASCADE, related_name="rules"
+    )
+    # Lowest first within the group.
+    position: models.PositiveSmallIntegerField[int] = models.PositiveSmallIntegerField(
+        default=0
+    )
+    field: models.CharField[str] = models.CharField(max_length=30)
+    operator: models.CharField[str] = models.CharField(max_length=20)
+    # Match jobs that do NOT satisfy the operator.
+    negate: models.BooleanField[bool] = models.BooleanField(default=False)
+    value: models.CharField[str] = models.CharField(max_length=500, blank=True)
+    value2: models.CharField[str] = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["position", "id"]
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.field} {self.operator} {self.value}"

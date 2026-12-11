@@ -4,9 +4,14 @@ A job's match is the share of its skills that are on the resume: a job
 asking for four skills, three of which the user has, is a 75% match. Only
 jobs the user hasn't applied to (no application at all, so ignored jobs are
 left out too) with at least one matching skill are suggested.
+
+The user may also limit the jobs to those that pass any one of their groups of
+rules (tracker/match_criteria.py), such as "location contains Pittsburgh and
+workplace type is hybrid".
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from django.db.models import Count, ExpressionWrapper, F, FloatField, Prefetch, Q
@@ -14,8 +19,9 @@ from django.db.models.functions import Lower
 
 from accounts.models import User
 
-from .models import Job
-from .ownership import active_skills, jobs_for
+from .match_criteria import groups_q, saved_rule_specs
+from .models import Job, SkillMatchGroup
+from .ownership import active_skills, jobs_for, skill_match_groups_for
 
 BEST_MATCHES_LIMIT = 10
 
@@ -41,17 +47,27 @@ def resume_skill_ids(user: User) -> set[uuid.UUID]:
 
 
 def best_skill_matches(
-    user: User, resume_skills: set[uuid.UUID], limit: int = BEST_MATCHES_LIMIT
+    user: User,
+    resume_skills: set[uuid.UUID],
+    limit: int = BEST_MATCHES_LIMIT,
+    groups: Sequence[SkillMatchGroup] | None = None,
 ) -> list[SkillMatch]:
     """The user's not-yet-applied jobs that best match `resume_skills`,
-    highest match first; ties go to more matching skills, then newer jobs."""
+    highest match first; ties go to more matching skills, then newer jobs.
+
+    Only jobs that pass one of `groups` (the user's saved ones by default) are
+    considered; with no groups, every job is."""
     if not resume_skills:
         return []
+    if groups is None:
+        groups = list(skill_match_groups_for(user))
+    criteria = groups_q(saved_rule_specs(groups))
+    candidates = jobs_for(user).filter(applications__isnull=True)
+    if criteria is not None:
+        candidates = candidates.filter(criteria)
     active = Q(skills__is_deleted=False)
     jobs = (
-        jobs_for(user)
-        .filter(applications__isnull=True)
-        .annotate(
+        candidates.annotate(
             skill_total=Count("skills", filter=active, distinct=True),
             skill_matched=Count(
                 "skills", filter=active & Q(skills__in=resume_skills), distinct=True

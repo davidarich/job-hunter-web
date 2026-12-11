@@ -76,8 +76,8 @@
           {% empty %}
             <tr>
               <td colspan="{{ columns|length }}" class="py-12 text-center">
-                <p class="text-sm font-medium text-ink">No jobs match these filters</p>
-                <a href="{% url 'tracker:jobs' %}#jobs" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Reset filters</a>
+                <p class="text-sm font-medium text-ink">No jobs match {% if advanced %}these criteria{% else %}these filters{% endif %}</p>
+                <a href="{% if advanced %}{{ advanced_url }}{% else %}{% url 'tracker:jobs' %}#jobs{% endif %}" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">{% if advanced %}Clear the criteria{% else %}Reset filters{% endif %}</a>
               </td>
             </tr>
           {% endfor %}

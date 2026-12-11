@@ -102,7 +102,19 @@
     @apply border border-line px-2 py-1 text-left;
   }
 
+  /* The inputs of a best skill matches rule (tracker/match_settings.py). */
+  .match-rule :where(input:not([type="hidden"], [type="checkbox"]), select) {
+    @apply w-full rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink
+      transition outline-none placeholder:text-ink-faint
+      focus:border-accent/60 focus:ring-4 focus:ring-accent/15;
+  }
+
+  .match-rule :where(input, select)[aria-invalid="true"] {
+    @apply border-danger/60 focus:border-danger/70 focus:ring-danger/15;
+  }
+
   .form-field .errorlist,
+  .match-rule .errorlist,
   .form-errors {
     @apply mt-1.5 text-xs text-danger;
   }

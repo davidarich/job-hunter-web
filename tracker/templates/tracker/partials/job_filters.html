@@ -1,7 +1,11 @@
 {% comment %}
   The job filters (search, status, company), shared by the table and the board.
   On the board (kanban) the status filter is left out: its columns are the statuses.
+  With Advanced Search on (advanced), the criteria builder replaces them all.
 {% endcomment %}
+{% if advanced %}
+  {% include "partials/advanced_search.html" with anchor="jobs" %}
+{% else %}
 <form method="get" action="{% url 'tracker:jobs' %}#jobs" class="mt-4 flex flex-wrap items-end gap-3" role="search" aria-label="Filter jobs" data-job-filters>
   {% if kanban %}
     <input type="hidden" name="view" value="kanban">
@@ -62,4 +66,6 @@
   {% if filters.is_filtered %}
     <a href="{% url 'tracker:jobs' %}{% if kanban %}?view=kanban{% elif list_view %}?view=list{% endif %}#jobs" class="px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Reset</a>
   {% endif %}
+  <a href="{{ advanced_url }}" class="ml-auto px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Advanced Search</a>
 </form>
+{% endif %}

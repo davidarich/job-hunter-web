@@ -17,6 +17,11 @@ app_name = "tracker"
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="tracker:dashboard"), name="home"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    path(
+        "dashboard/skill-matches/",
+        views.skill_match_settings,
+        name="skill_match_settings",
+    ),
     path("jobs/", views.jobs, name="jobs"),
     path("jobs/new/", views.job_add, name="job_add"),
     path("jobs/<uuid:pk>/", views.job_detail, name="job_detail"),

@@ -1,0 +1,30 @@
+{% comment %}
+  The search bar above a list: the basic search, or, with Advanced Search on,
+  the criteria builder. Context: advanced (tracker.advanced_search, or None),
+  advanced_url, query, per_page. Arguments: action (the list's URL), anchor (its
+  section id), input_id, noun (what the list holds, plural) and placeholder.
+{% endcomment %}
+{% if advanced %}
+  {% include "partials/advanced_search.html" %}
+{% else %}
+  <form method="get" action="{{ action }}#{{ anchor }}" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search {{ noun }}">
+    <input type="hidden" name="per_page" value="{{ per_page }}">
+    <div class="min-w-48 flex-1 sm:max-w-xs">
+      <label for="{{ input_id }}" class="sr-only">Search {{ noun }}</label>
+      <div class="relative">
+        <span class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-ink-faint">
+          {% include "partials/icon.html" with name="search" class="size-3.5" %}
+        </span>
+        <input id="{{ input_id }}" type="search" name="q" value="{{ query }}" placeholder="{{ placeholder }}" autocomplete="off"
+               class="w-full rounded-xl border border-line bg-raised py-2 pr-3 pl-9 text-sm text-ink transition outline-none placeholder:text-ink-faint focus:border-accent/60 focus:ring-4 focus:ring-accent/15">
+      </div>
+    </div>
+    <button type="submit" class="cursor-pointer rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      Search
+    </button>
+    {% if query %}
+      <a href="{% querystring q=None page=None %}#{{ anchor }}" class="px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Clear</a>
+    {% endif %}
+    <a href="{{ advanced_url }}" class="ml-auto px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Advanced Search</a>
+  </form>
+{% endif %}

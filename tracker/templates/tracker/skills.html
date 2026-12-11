@@ -23,7 +23,7 @@
     <h2 id="skills-title" class="text-base font-semibold text-ink">All skills</h2>
     {% if total_skills %}
       <p class="text-xs text-ink-faint" aria-live="polite">
-        {% if query %}{{ page.paginator.count }} of {% endif %}{{ total_skills }} skill{{ total_skills|pluralize }}
+        {% if query or advanced_filtered %}{{ page.paginator.count }} of {% endif %}{{ total_skills }} skill{{ total_skills|pluralize }}
       </p>
     {% endif %}
   </div>
@@ -42,30 +42,18 @@
       <a href="{% url 'tracker:skill_import' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Import skills</a>
     </div>
   {% else %}
-    <form method="get" action="{% url 'tracker:skills' %}#skills" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search skills">
-      <input type="hidden" name="per_page" value="{{ per_page }}">
-      <div class="min-w-48 flex-1 sm:max-w-xs">
-        <label for="skill-search" class="sr-only">Search skills</label>
-        <div class="relative">
-          <span class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-ink-faint">
-            {% include "partials/icon.html" with name="search" class="size-3.5" %}
-          </span>
-          <input id="skill-search" type="search" name="q" value="{{ query }}" placeholder="Search name or description" autocomplete="off"
-                 class="w-full rounded-xl border border-line bg-raised py-2 pr-3 pl-9 text-sm text-ink transition outline-none placeholder:text-ink-faint focus:border-accent/60 focus:ring-4 focus:ring-accent/15">
-        </div>
-      </div>
-      <button type="submit" class="cursor-pointer rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-        Search
-      </button>
-      {% if query %}
-        <a href="{% querystring q=None page=None %}#skills" class="px-1 py-2 text-sm text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">Clear</a>
-      {% endif %}
-    </form>
+    {% url 'tracker:skills' as list_url %}
+    {% include "partials/list_search.html" with action=list_url anchor="skills" input_id="skill-search" noun="skills" placeholder="Search name or description" %}
 
     {% if not page.paginator.count %}
       <div class="mt-4 rounded-xl border border-dashed border-line px-6 py-12 text-center">
-        <p class="text-sm font-medium text-ink">No skills match &ldquo;{{ query }}&rdquo;</p>
-        <a href="{% querystring q=None page=None %}#skills" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Clear the search</a>
+        {% if advanced %}
+          <p class="text-sm font-medium text-ink">No skills match these criteria</p>
+          <a href="{{ advanced_url }}" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Clear the criteria</a>
+        {% else %}
+          <p class="text-sm font-medium text-ink">No skills match &ldquo;{{ query }}&rdquo;</p>
+          <a href="{% querystring q=None page=None %}#skills" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Clear the search</a>
+        {% endif %}
       </div>
     {% else %}
       <div class="mt-4 overflow-x-auto">

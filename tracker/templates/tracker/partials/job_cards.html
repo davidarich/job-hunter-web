@@ -107,8 +107,8 @@
       </ul>
     {% else %}
       <div class="mt-5 rounded-xl border border-dashed border-line px-6 py-12 text-center">
-        <p class="text-sm font-medium text-ink">No jobs match these filters</p>
-        <a href="{% url 'tracker:jobs' %}?view=list#jobs" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">Reset filters</a>
+        <p class="text-sm font-medium text-ink">No jobs match {% if advanced %}these criteria{% else %}these filters{% endif %}</p>
+        <a href="{% if advanced %}{{ advanced_url }}{% else %}{% url 'tracker:jobs' %}?view=list#jobs{% endif %}" class="mt-1 inline-block text-xs text-ink-muted underline underline-offset-2 hover:text-ink">{% if advanced %}Clear the criteria{% else %}Reset filters{% endif %}</a>
       </div>
     {% endif %}
 

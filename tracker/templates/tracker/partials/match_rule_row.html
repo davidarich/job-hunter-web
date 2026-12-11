@@ -1,0 +1,39 @@
+{% comment %}
+  One rule of the skill match criteria: field, operator and value(s). Context:
+  form (a RuleForm). assets/js/match-settings.js adapts the inputs to the field.
+{% endcomment %}
+<div data-rule class="match-rule rounded-xl border border-line/60 bg-white/[0.02] p-3{% if form.is_deleted %} hidden{% endif %}">
+  <div class="flex flex-wrap items-start gap-x-3 gap-y-2">
+    <span data-role="joiner" class="w-12 shrink-0 pt-2.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">{% if forloop.first %}Where{% else %}and{% endif %}</span>
+    {{ form.group }}
+    <span hidden>{{ form.DELETE }}</span>
+    <div class="min-w-40 flex-1 sm:max-w-48">
+      <label for="{{ form.field.id_for_label }}" class="sr-only">Field</label>
+      {{ form.field }}
+    </div>
+    <div class="min-w-40 flex-1 sm:max-w-48">
+      <label for="{{ form.operator.id_for_label }}" class="sr-only">Operator</label>
+      {{ form.operator }}
+    </div>
+    <div data-role="value-box" class="min-w-48 flex-[2]{% if form.arity == 'none' %} hidden{% endif %}">
+      <label for="{{ form.value.id_for_label }}" class="sr-only">Value</label>
+      <input type="{{ form.value_type }}" name="{{ form.value.html_name }}" id="{{ form.value.id_for_label }}" value="{{ form.value.value|default_if_none:'' }}" maxlength="500" autocomplete="off"
+             data-role="value" {% if form.kind == "choice" %}list="match-choices-{{ form.field_key }}"{% endif %}
+             {% if form.value.errors %}aria-invalid="true"{% endif %}>
+    </div>
+    <div data-role="value2-box" class="min-w-40 flex-1 sm:max-w-48{% if form.arity != 'range' %} hidden{% endif %}">
+      <label for="{{ form.value2.id_for_label }}" class="sr-only">To</label>
+      <input type="{{ form.value_type }}" name="{{ form.value2.html_name }}" id="{{ form.value2.id_for_label }}" value="{{ form.value2.value|default_if_none:'' }}" maxlength="200" autocomplete="off" placeholder="and"
+             data-role="value2" {% if form.value2.errors %}aria-invalid="true"{% endif %}>
+    </div>
+    <button type="button" data-action="remove-rule" class="ml-auto grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-faint transition hover:bg-danger/10 hover:text-rose-300 focus-visible:ring-4 focus-visible:ring-danger/30 focus-visible:outline-none" aria-label="Remove this rule">
+      {% include "partials/icon.html" with name="trash" class="size-4" %}
+    </button>
+  </div>
+  <p data-role="hint" class="mt-1.5 pl-[3.75rem] text-xs text-ink-faint{% if not form.hint %} hidden{% endif %}">{{ form.hint }}</p>
+  {% if form.errors %}
+    <div class="pl-[3.75rem]">
+      {{ form.field.errors }}{{ form.operator.errors }}{{ form.value.errors }}{{ form.value2.errors }}{{ form.non_field_errors }}
+    </div>
+  {% endif %}
+</div>

@@ -10,7 +10,7 @@ each user sees just their own records. Companies and skills are the exception:
 they're shared by everyone and managed by staff (see SHARED_MODELS).
 """
 
-from django.db.models import Model, QuerySet
+from django.db.models import Model, Prefetch, QuerySet
 
 from accounts.models import User
 
@@ -28,6 +28,8 @@ from .models import (
     NavLink,
     Resume,
     Skill,
+    SkillMatchGroup,
+    SkillMatchRule,
     WorkExperience,
 )
 
@@ -48,6 +50,8 @@ ACTIVE_FILTERS: dict[type[Model], dict[str, bool]] = {
     Contact: {"company__is_deleted": False},
     Job: {"is_deleted": False, "company__is_deleted": False},
     Application: {"job__is_deleted": False, "job__company__is_deleted": False},
+    SkillMatchGroup: {},
+    SkillMatchRule: {},
     CoverLetter: {
         "application__job__is_deleted": False,
         "application__job__company__is_deleted": False,
@@ -70,6 +74,8 @@ OWNER_PATHS: dict[type[Model], str] = {
     Application: "job__user_owner",
     CoverLetter: "application__job__user_owner",
     ApplicationStatusChange: "application__job__user_owner",
+    SkillMatchGroup: "user_owner",
+    SkillMatchRule: "group__user_owner",
 }
 
 
@@ -109,6 +115,18 @@ def status_changes_for(user: User) -> QuerySet[ApplicationStatusChange]:
 
 def files_for(user: User) -> QuerySet[File]:
     return File.objects.filter(**{OWNER_PATHS[File]: user})
+
+
+def skill_match_groups_for(user: User) -> QuerySet[SkillMatchGroup]:
+    """`user`'s skill match groups in order, with their rules (in order) loaded."""
+    return SkillMatchGroup.objects.filter(
+        **{OWNER_PATHS[SkillMatchGroup]: user}, **ACTIVE_FILTERS[SkillMatchGroup]
+    ).prefetch_related(
+        Prefetch(
+            "rules",
+            queryset=SkillMatchRule.objects.filter(**ACTIVE_FILTERS[SkillMatchRule]),
+        )
+    )
 
 
 def active_skills() -> QuerySet[Skill]:

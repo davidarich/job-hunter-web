@@ -114,8 +114,11 @@ class JobFilters:
         )
 
 
-def job_list(user: User, filters: JobFilters) -> QuerySet[Job]:
-    """`user`'s jobs matching `filters`, sorted, each annotated with:
+def job_list(
+    user: User, filters: JobFilters, criteria: Q | None = None
+) -> QuerySet[Job]:
+    """`user`'s jobs matching `filters` (and the Advanced Search `criteria`, if
+    any), sorted, each annotated with:
 
     latest_status  the status of its most recent application, or None
     last_updated   when that application last changed, else when the job was added
@@ -165,6 +168,9 @@ def job_list(user: User, filters: JobFilters) -> QuerySet[Job]:
 
     if filters.company is not None:
         jobs = jobs.filter(company_id=filters.company)
+
+    if criteria is not None:
+        jobs = jobs.filter(criteria)
 
     column = filters.sort.removeprefix("-")
     field = SORT_COLUMNS[column][1]
@@ -235,15 +241,17 @@ class KanbanColumn:
     count: int  # all the column's jobs, even past KANBAN_COLUMN_LIMIT
 
 
-def kanban_columns(user: User, filters: JobFilters) -> list[KanbanColumn]:
+def kanban_columns(
+    user: User, filters: JobFilters, criteria: Q | None = None
+) -> list[KanbanColumn]:
     """`user`'s open jobs, grouped by status, most recently updated first.
 
     The search and company filters apply; the status filter and sorting don't
-    (the columns are the statuses).
+    (the columns are the statuses). The Advanced Search `criteria` apply.
     """
     board = replace(filters, status=STATUS_OPEN, sort=DEFAULT_SORT)
     grouped: dict[str | None, list[Job]] = {status: [] for status in KANBAN_STATUSES}
-    for job in job_list(user, board):
+    for job in job_list(user, board, criteria):
         grouped.setdefault(latest_status_of(job), []).append(job)
     return [
         KanbanColumn(

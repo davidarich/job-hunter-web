@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 from datetime import datetime
 from pathlib import PurePath
 from typing import cast
@@ -18,6 +19,7 @@ from django.views.decorators.http import require_POST
 from accounts.http import request_user, require_staff
 from accounts.models import User
 
+from .advanced_search import search_context
 from .charts import build_status_chart, status_counts
 from .forms import CompanyForm, ContactForm, SkillForm, make_job_form
 from .jobs import (
@@ -33,6 +35,16 @@ from .jobs import (
     sort_columns,
     undo_status_move,
 )
+from .match_criteria import (
+    COMPANY_CATALOG,
+    JOB_LIST_CATALOG,
+    SKILL_CATALOG,
+    describe_group,
+    frontend_config,
+    groups_q,
+    saved_rule_specs,
+)
+from .match_settings import grouped_forms, rule_formset, save_rules
 from .matching import best_skill_matches, resume_skill_ids
 from .models import (
     Application,
@@ -54,6 +66,7 @@ from .ownership import (
     deleted_skills,
     files_for,
     jobs_for,
+    skill_match_groups_for,
     status_changes_for,
 )
 from .paging import paging_context, parse_per_page
@@ -67,14 +80,51 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     user = request_user(request)
     chart = build_status_chart(status_counts(user))
     resume_skills = resume_skill_ids(user)
+    groups = list(skill_match_groups_for(user))
     return render(
         request,
         "tracker/dashboard.html",
         {
             "chart": chart,
             "chart_data": chart.to_json(),
-            "skill_matches": best_skill_matches(user, resume_skills),
+            "skill_matches": best_skill_matches(user, resume_skills, groups=groups),
             "has_resume_skills": bool(resume_skills),
+            # The criteria limiting the matches, each group in words.
+            "skill_match_criteria": [
+                describe_group(group) for group in groups if group.rules.all()
+            ],
+            "skill_match_filtered": groups_q(saved_rule_specs(groups)) is not None,
+        },
+    )
+
+
+@login_required
+def skill_match_settings(request: HttpRequest) -> HttpResponse:
+    """Edit the criteria that limit the dashboard's best skill matches: groups
+    of rules, where a job must pass every rule of at least one group."""
+    user = request_user(request)
+    formset = rule_formset(user, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and formset.is_valid():
+        count = save_rules(user, formset)
+        messages.success(
+            request,
+            f"Saved {count} {'group' if count == 1 else 'groups'} of match criteria."
+            if count
+            else "Removed the match criteria.",
+        )
+        return redirect("tracker:dashboard")
+    return render(
+        request,
+        "tracker/skill_match_settings.html",
+        {
+            "formset": formset,
+            "groups": grouped_forms(formset),
+            "empty_form": formset.empty_form,
+            "criteria_config": frontend_config(),
+            "next_group": max(
+                (number for number, _ in grouped_forms(formset)), default=-1
+            )
+            + 1,
         },
     )
 
@@ -87,7 +137,14 @@ def jobs(request: HttpRequest) -> HttpResponse:
     open status."""
     user = request_user(request)
     filters = JobFilters.from_query(request.GET)
+    advanced, search = search_context(request, JOB_LIST_CATALOG, anchor="jobs")
+    if advanced is not None:
+        # Advanced Search replaces the basic filters, so every status is shown
+        # unless the criteria say otherwise.
+        filters = replace(filters, query="", status=STATUS_ALL, company=None)
+    criteria = advanced.criteria if advanced is not None else None
     context: dict[str, object] = {
+        **search,
         "filters": filters,
         "has_jobs": jobs_for(user).exists(),
         "status_options": STATUS_FILTER_OPTIONS,
@@ -96,12 +153,12 @@ def jobs(request: HttpRequest) -> HttpResponse:
     if request.GET.get("view") == "kanban":
         context |= {
             "kanban": True,
-            "columns": kanban_columns(user, filters),
+            "columns": kanban_columns(user, filters, criteria),
             "card_statuses": [(str(s.value), str(s.label)) for s in STATUS_ORDER],
         }
     else:
         list_view = request.GET.get("view") == "list"
-        job_rows = job_list(user, filters)
+        job_rows = job_list(user, filters, criteria)
         if list_view:
             # The cards show each job's (active) skills, alphabetically.
             job_rows = job_rows.prefetch_related(
@@ -241,14 +298,20 @@ def download_file(request: HttpRequest, name: str) -> FileResponse:
 def companies(request: HttpRequest) -> HttpResponse:
     """The shared companies, with how many of the user's jobs each has.
 
-    The q parameter searches company names and websites, ignoring case.
+    The q parameter searches company names and websites, ignoring case; with
+    Advanced Search on, groups of rules do (tracker/advanced_search.py).
     """
     user = request_user(request)
     query = request.GET.get("q", "").strip()[:200]
+    advanced, search = search_context(request, COMPANY_CATALOG, anchor="companies")
     company_list = active_companies().annotate(
         job_count=Count("jobs", filter=Q(jobs__is_deleted=False, jobs__user_owner=user))
     )
-    if query:
+    if advanced is not None:
+        query = ""  # Advanced Search replaces the basic search
+        if advanced.criteria is not None:
+            company_list = company_list.filter(advanced.criteria)
+    elif query:
         company_list = company_list.filter(
             Q(name__icontains=query) | Q(website__icontains=query)
         )
@@ -261,6 +324,7 @@ def companies(request: HttpRequest) -> HttpResponse:
         request,
         "tracker/companies.html",
         {
+            **search,
             "companies": page,
             "query": query,
             "total_companies": active_companies().count(),
@@ -405,8 +469,13 @@ def skills(request: HttpRequest) -> HttpResponse:
     """The shared skills (staff only). The q parameter searches names and descriptions."""
     _ = require_staff(request)
     query = request.GET.get("q", "").strip()[:200]
+    advanced, search = search_context(request, SKILL_CATALOG, anchor="skills")
     skill_list = active_skills()
-    if query:
+    if advanced is not None:
+        query = ""  # Advanced Search replaces the basic search
+        if advanced.criteria is not None:
+            skill_list = skill_list.filter(advanced.criteria)
+    elif query:
         skill_list = skill_list.filter(
             Q(name__icontains=query) | Q(description__icontains=query)
         )
@@ -420,6 +489,7 @@ def skills(request: HttpRequest) -> HttpResponse:
         request,
         "tracker/skills.html",
         {
+            **search,
             "skills": page,
             "query": query,
             "total_skills": active_skills().count(),

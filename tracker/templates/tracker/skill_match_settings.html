@@ -1,0 +1,54 @@
+{% extends "layouts/app.html" %}
+{% load static %}
+
+{% block title %}Skill match criteria · Job Tracker{% endblock %}
+{% block breadcrumb %}<a href="{% url 'tracker:dashboard' %}" class="text-ink-muted transition hover:text-ink">Dashboard</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>Skill match criteria{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl">
+  <h1 class="text-2xl font-semibold tracking-tight">Skill match criteria</h1>
+  <p class="mt-1 max-w-3xl text-sm text-ink-muted">
+    Limit the dashboard's best skill matches to jobs that fit what you're looking for. A job is suggested if it satisfies <strong class="font-semibold text-ink">every rule in at least one group</strong>: rules inside a group are combined with <em>and</em>, and the groups with <em>or</em>. With no rules, every job you haven't applied to is considered.
+  </p>
+  <p class="mt-2 max-w-3xl text-xs text-ink-faint">
+    For example, <span class="text-ink-muted">(Location contains “Pittsburgh” and Workplace type is Hybrid) or (Location is any of “USA”, “United States” and Workplace type is Remote)</span> is two groups.
+  </p>
+
+  <form method="post" action="{% url 'tracker:skill_match_settings' %}" class="mt-6" data-match-settings data-next-group="{{ next_group }}" novalidate>
+    {% csrf_token %}
+    {{ formset.management_form }}
+
+    {% if formset.non_form_errors %}
+      <div class="mb-4 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-sm text-rose-200" role="alert">
+        {% for error in formset.non_form_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    <div data-groups>
+      {% for number, rows in groups %}
+        {% include "tracker/partials/match_group.html" with number=number rows=rows %}
+      {% endfor %}
+    </div>
+
+    <noscript><p class="mt-3 text-sm text-ink-muted">Turn on JavaScript to add rules and groups.</p></noscript>
+    <button type="button" data-action="add-group" hidden class="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      {% include "partials/icon.html" with name="plus" class="size-4" %}Add group (or)
+    </button>
+
+    <div class="mt-8 flex items-center gap-3">
+      <button type="submit" class="cursor-pointer rounded-xl bg-linear-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Save criteria</button>
+      <a href="{% url 'tracker:dashboard' %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Cancel</a>
+    </div>
+
+    {# Cloned by match-settings.js for added rules and groups. #}
+    <template data-rule-template>{% include "tracker/partials/match_rule_row.html" with form=empty_form %}</template>
+    <template data-group-template>{% include "tracker/partials/match_group.html" with number="__group__" rows=None %}</template>
+  </form>
+
+  {% for key, field in criteria_config.fields.items %}{% if field.choices %}
+    <datalist id="match-choices-{{ key }}">{% for choice in field.choices %}<option value="{{ choice.value }}">{{ choice.label }}</option>{% endfor %}</datalist>
+  {% endif %}{% endfor %}
+  {{ criteria_config|json_script:"match-criteria-config" }}
+</div>
+<script src="{% static 'js/match-settings.js' %}" defer></script>
+{% endblock %}

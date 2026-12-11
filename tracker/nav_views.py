@@ -15,7 +15,9 @@ from django.views.decorators.http import require_POST
 
 from accounts.http import request_user, require_staff
 
+from .advanced_search import search_context
 from .forms import NavCategoryForm, NavLinkForm
+from .match_criteria import NAV_CATEGORY_CATALOG, NAV_LINK_CATALOG
 from .models import CreationSource, NavLink
 from .nav import is_app_url
 from .ownership import (
@@ -46,8 +48,13 @@ def nav_links(request: HttpRequest) -> HttpResponse:
     """The side panel links (staff only). The q parameter searches names and URLs."""
     _ = require_staff(request)
     query = request.GET.get("q", "").strip()[:200]
+    advanced, search = search_context(request, NAV_LINK_CATALOG, anchor="links")
     link_list = active_nav_links()
-    if query:
+    if advanced is not None:
+        query = ""  # Advanced Search replaces the basic search
+        if advanced.criteria is not None:
+            link_list = link_list.filter(advanced.criteria)
+    elif query:
         link_list = link_list.filter(Q(name__icontains=query) | Q(url__icontains=query))
     # The side panel's order.
     link_list = link_list.select_related("category").order_by(
@@ -59,6 +66,7 @@ def nav_links(request: HttpRequest) -> HttpResponse:
         request,
         "tracker/nav_links.html",
         {
+            **search,
             "links": page,
             "query": query,
             "total_links": active_nav_links().count(),
@@ -168,18 +176,27 @@ def nav_categories(request: HttpRequest) -> HttpResponse:
     """The side panel categories (staff only). The q parameter searches names."""
     _ = require_staff(request)
     query = request.GET.get("q", "").strip()[:200]
+    advanced, search = search_context(
+        request, NAV_CATEGORY_CATALOG, anchor="categories"
+    )
     category_list = active_nav_categories()
-    if query:
+    if advanced is None and query:
         category_list = category_list.filter(name__icontains=query)
     category_list = category_list.annotate(
         link_count=Count("links", filter=Q(links__is_deleted=False))
-    ).order_by("order", "name", "id")
+    )
+    if advanced is not None:
+        query = ""  # Advanced Search replaces the basic search
+        if advanced.criteria is not None:
+            category_list = category_list.filter(advanced.criteria)
+    category_list = category_list.order_by("order", "name", "id")
     per_page = parse_per_page(request.GET)
     page = Paginator(category_list, per_page).get_page(request.GET.get("page"))
     return render(
         request,
         "tracker/nav_categories.html",
         {
+            **search,
             "categories": page,
             "query": query,
             "total_categories": active_nav_categories().count(),
