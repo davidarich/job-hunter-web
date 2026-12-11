@@ -26,7 +26,9 @@ class MigrateUploadsTests(TestCase):
     def add_file(self, name: str, content: bytes | None = b"resume") -> None:
         _ = File.objects.create(user_owner=owner(), name=name, path=name)
         if content is not None:
-            _ = FileSystemStorage(location=self.media).save(name, ContentFile(content))
+            _ = FileSystemStorage(location=str(self.media)).save(
+                name, ContentFile(content)
+            )
 
     def migrate(self, *args: str) -> tuple[str, str]:
         out, err = StringIO(), StringIO()
@@ -39,7 +41,7 @@ class MigrateUploadsTests(TestCase):
         out, _ = self.migrate()
         self.assertIn("1 copied", out)
         with default_storage.open("files/a.pdf") as copy:
-            self.assertEqual(copy.read(), b"resume")
+            self.assertEqual(b"".join(copy.chunks()), b"resume")
         self.assertTrue((self.media / "files/a.pdf").exists())
         out, _ = self.migrate()
         self.assertIn("0 copied, 1 already there", out)
@@ -50,7 +52,7 @@ class MigrateUploadsTests(TestCase):
         _ = default_storage.save("files/b.pdf", ContentFile(b"res"))
         _ = self.migrate()
         with default_storage.open("files/b.pdf") as copy:
-            self.assertEqual(copy.read(), b"resume")
+            self.assertEqual(b"".join(copy.chunks()), b"resume")
 
     @override_settings(STORAGES=BUCKET)
     def test_dry_run_and_missing_files(self):

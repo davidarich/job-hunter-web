@@ -1,6 +1,7 @@
 """`manage.py migrate_uploads`: copy uploaded files from local disk to S3."""
 
-from typing import final, override
+from pathlib import Path
+from typing import cast, final, override
 
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage, default_storage
@@ -39,7 +40,7 @@ class Command(BaseCommand):
     def handle(self, *args: object, **options: object) -> None:
         if isinstance(default_storage, FileSystemStorage):
             raise CommandError("S3 isn't configured: set DJANGO_S3_BUCKET.")
-        disk = FileSystemStorage(location=settings.MEDIA_ROOT)
+        disk = FileSystemStorage(location=str(cast(Path, settings.MEDIA_ROOT)))
         copied = present = missing = 0
         for name in upload_names():
             if not disk.exists(name):
@@ -49,10 +50,11 @@ class Command(BaseCommand):
                     missing += 1
                     self.stderr.write(f"Missing from disk and the bucket: {name}")
                 continue
-            if default_storage.exists(name):
-                if default_storage.size(name) == disk.size(name):
-                    present += 1
-                    continue
+            if default_storage.exists(name) and default_storage.size(name) == disk.size(
+                name
+            ):
+                present += 1
+                continue
             if not options["dry_run"]:
                 default_storage.delete(name)  # a partial copy would force a new name
                 with disk.open(name) as source:

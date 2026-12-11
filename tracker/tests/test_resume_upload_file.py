@@ -67,7 +67,7 @@ class ResumeFileTests(TestCase):
             "Jane", resume.file.name
         )  # the original name stays out of the path
         with resume.file.open("rb") as file:
-            self.assertEqual(file.read(), data)
+            self.assertEqual(b"".join(file.chunks()), data)
         self.assertEqual(resume.file_name, "Jane Doe - Resume.pdf")
         self.assertIsNotNone(resume.file_uploaded_at)
 

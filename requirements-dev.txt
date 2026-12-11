@@ -1,5 +1,6 @@
 -r requirements.txt
 
 basedpyright>=1.40
+botocore-stubs>=1.43
 django-types>=0.24
 ruff>=0.17
