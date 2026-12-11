@@ -394,7 +394,8 @@ Deleting isn't offered through the API yet.
 - **`POST /api/v1/jobs/{id}/sync`** replaces the job's title, description,
   location, workplace and employment type, department, posted date and whether
   the posting is open with the values sent, **including ones you edited**. Empty
-  values change nothing. The job must have the `source_job_id` sent, or none yet
+  values change nothing. `skills` (IDs or names) replaces the job's skills too;
+  unknown ones are left out, and if none are known the job keeps its skills. The job must have the `source_job_id` sent, or none yet
   and the same posting link (it's then linked).
 - **`hiring_system`** in jobs is the applicant tracking system the posting link
   belongs to, such as `"Greenhouse"`, or `null` if there's no link or it isn't

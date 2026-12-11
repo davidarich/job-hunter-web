@@ -1,16 +1,20 @@
 """Jobs imported by an external app: the source fields, HTML
 descriptions and the sync endpoint."""
 
-from typing import ClassVar, override
+from typing import ClassVar, cast, override
 
 from django.urls import reverse
 
 from accounts.models import User
-from tracker.models import Company, Job
+from tracker.models import Company, Job, Skill
 
 from .helpers import ApiTestCase, Json, items
 
 URL = "https://acme.example/jobs/1"
+
+
+def skill_names(job: Json) -> list[str]:
+    return [s["name"] for s in cast(list[dict[str, str]], job["skills"])]
 
 
 class JobSyncTests(ApiTestCase):
@@ -101,6 +105,26 @@ class JobSyncTests(ApiTestCase):
         self.assertIsNotNone(synced["source_synced_at"])
         again = self.sync(job, 200, **values)
         self.assertEqual(again["title"], "Staff Engineer")
+
+    def test_sync_replaces_skills_and_ignores_unknown_ones(self):
+        python = Skill.objects.create(name="Python")
+        django = Skill.objects.create(name="Django")
+        gone = Skill.objects.create(name="Perl", is_deleted=True)
+        job = self.imported(skills=["Python"])
+        self.assertEqual(skill_names(job), ["Python"])
+        # Names or IDs; unknown and deleted ones are left out, not refused.
+        synced = self.sync(
+            job, 200, skills=["django", str(python.id), "Nope", str(gone.id)]
+        )
+        self.assertEqual(skill_names(synced), ["Django", "Python"])
+        self.assertEqual(set(Job.objects.get().skills.all()), {python, django})
+
+    def test_sync_without_known_skills_keeps_the_jobs_skills(self):
+        _ = Skill.objects.create(name="Python")
+        job = self.imported(skills=["Python"])
+        for skills in ([], ["Nope"]):
+            synced = self.sync(job, 200, skills=skills)
+            self.assertEqual(skill_names(synced), ["Python"])
 
     def test_closing_and_reopening(self):
         job = self.imported()

@@ -110,9 +110,10 @@ def get_job(user: User, job_id: uuid.UUID) -> Job:
     return job
 
 
-def resolve_skills(entries: list[str]) -> list[str]:
+def resolve_skills(entries: list[str], *, ignore_unknown: bool = False) -> list[str]:
     """The IDs of the skills named by ID or name (ignoring case), in order,
-    without repeats; unknown skills are refused, since only staff add skills."""
+    without repeats; unknown skills are refused, since only staff add skills
+    (or left out, with `ignore_unknown`)."""
     found: list[str] = []
     unknown: list[str] = []
     skills = active_skills()
@@ -127,7 +128,7 @@ def resolve_skills(entries: list[str]) -> list[str]:
             unknown.append(text)
         elif str(skill.id) not in found:
             found.append(str(skill.id))
-    if unknown:
+    if unknown and not ignore_unknown:
         raise FieldErrors(
             {
                 "skills": [
@@ -345,7 +346,8 @@ def sync_values(payload: JobSync) -> dict[str, object]:
 def sync_job(user: User, job_id: uuid.UUID, payload: JobSync) -> JobOut:
     """Replace one of `user`'s jobs' posting details with the posting's current
     ones, including any the user edited. A job with no source yet (added by
-    hand) is linked to the posting first, if it has the same posting link."""
+    hand) is linked to the posting first, if it has the same posting link.
+    The posting's skills replace the job's, if it gives any that are known."""
     job = jobs_for(user).filter(id=job_id).first()
     if job is None:
         raise Http404("No job with this ID.")
@@ -367,5 +369,12 @@ def sync_job(user: User, job_id: uuid.UUID, payload: JobSync) -> JobOut:
         )
     except ValidationError as error:
         raise FieldErrors(error.message_dict) from None
-    job.save(update_fields=list(values))
+    # Skills the web app doesn't know (or has since deleted) are left out: a
+    # posting's skills come from another app's list, and one missing shouldn't
+    # fail the sync. With none known, the job keeps its skills.
+    skills = resolve_skills(payload.skills, ignore_unknown=True)
+    with transaction.atomic():
+        job.save(update_fields=list(values))
+        if skills:
+            job.skills.set(active_skills().filter(id__in=skills))
     return job_detail(user, job.id)

@@ -142,6 +142,12 @@ SKILLS_HELP = (
     "Skill IDs or names (names are matched ignoring case). Unknown skills are "
     + "refused: only staff can add skills. On PATCH, replaces the job's skills."
 )
+SYNC_SKILLS_HELP = (
+    "Skill IDs or names (names are matched ignoring case) the posting calls "
+    + "for. Replaces the job's skills, including ones you chose. Unknown skills "
+    + "are left out, and if none are known, or the list is empty, the job's "
+    + "skills are left as they are."
+)
 STATUS_HELP = (
     "The job's application status. On create, leave it out for a job you "
     + "haven't applied to yet. Every change is recorded in the status history."
@@ -263,6 +269,7 @@ class JobSync(Schema):
     # With posting_active, posting_closed_at is taken as given (null while open).
     posting_active: bool | None = None
     posting_closed_at: datetime | None = None
+    skills: list[str] = Field(default_factory=list, description=SYNC_SKILLS_HELP)
 
 
 class MeOut(Schema):
