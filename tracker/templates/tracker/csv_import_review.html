@@ -1,26 +1,26 @@
 {% extends "layouts/app.html" %}
 
 {% block title %}Review import · Job Tracker{% endblock %}
-{% block breadcrumb %}<a href="{% url 'tracker:companies' %}" class="text-ink-muted transition hover:text-ink">Companies</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>Review import{% endblock %}
+{% block breadcrumb %}<a href="{% url kind.list_url %}" class="text-ink-muted transition hover:text-ink">{{ kind.plural|capfirst }}</a><span class="mx-2 text-ink-faint" aria-hidden="true">›</span>Review import{% endblock %}
 
 {% block content %}
-{# Match the file's columns to fields (tracker.company_import_views.company_import_review). #}
+{# Match the file's columns to fields (tracker.csv_import_views.review). #}
 <div class="max-w-4xl">
   <h1 class="text-2xl font-semibold tracking-tight">Review import</h1>
-  <p class="mt-1 text-sm text-ink-muted">Choose the column that fills each field. Only the name is required. Companies that already exist only have their blank fields filled in.</p>
+  <p class="mt-1 text-sm text-ink-muted">Choose the column that fills each field. Only the name is required. {{ kind.plural|capfirst }} that already exist only have their blank fields filled in.</p>
 
-  <form method="post" action="{% url 'tracker:company_import_review' %}" novalidate>
+  <form method="post" action="{% url kind.review_url %}" novalidate>
     {% csrf_token %}
     <input type="hidden" name="upload" value="{{ upload_id }}">
 
     <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="import-columns-title">
       <h2 id="import-columns-title" class="text-base font-semibold text-ink">Columns</h2>
       <div class="mt-4 grid gap-5 sm:grid-cols-2">
-        {% for field in form %}
+        {% for field, hint in fields %}
           <div class="form-field">
             <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="font-normal text-ink-faint">(optional)</span>{% endif %}</label>
             {{ field }}
-            {% if field.name == "is_staffing_agency" %}<p class="mt-1.5 text-xs text-ink-faint">Values must be yes/true/1 or no/false/0, or blank for no.</p>{% endif %}
+            {% if hint %}<p class="mt-1.5 text-xs text-ink-faint">{{ hint }}</p>{% endif %}
             {{ field.errors }}
           </div>
         {% endfor %}
@@ -54,7 +54,7 @@
       <button type="submit" class="cursor-pointer rounded-xl bg-linear-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
         Import {{ total_rows }} row{{ total_rows|pluralize }}
       </button>
-      <a href="{% url 'tracker:company_import' %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Choose another file</a>
+      <a href="{% url kind.upload_url %}" class="px-2 py-2.5 text-sm text-ink-muted transition hover:text-ink">Choose another file</a>
     </div>
   </form>
 </div>

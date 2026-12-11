@@ -9,10 +9,13 @@
     <h1 class="text-2xl font-semibold tracking-tight">Skills</h1>
     <p class="mt-1 text-sm text-ink-muted">The skills every user can attach to their jobs.</p>
   </div>
-  <a href="{% url 'tracker:skill_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-    {% include "partials/icon.html" with name="plus" %}
-    Add skill
-  </a>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'tracker:skill_import' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Import skills</a>
+    <a href="{% url 'tracker:skill_add' %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      {% include "partials/icon.html" with name="plus" %}
+      Add skill
+    </a>
+  </div>
 </div>
 
 <section id="skills" class="mt-6 scroll-mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="skills-title">
@@ -36,6 +39,7 @@
         {% include "partials/icon.html" with name="plus" %}
         Add the first skill
       </a>
+      <a href="{% url 'tracker:skill_import' %}" class="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">Import skills</a>
     </div>
   {% else %}
     <form method="get" action="{% url 'tracker:skills' %}#skills" class="mt-4 flex flex-wrap items-center gap-3" role="search" aria-label="Search skills">

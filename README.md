@@ -165,6 +165,20 @@ Either way, names match ignoring case, so it's safe to run again. A company that
 already exists only has its blank fields filled in, deleted companies stay
 deleted, and rows that fail validation are listed and skipped.
 
+### Importing skills
+
+Staff can use **Import skills** on the Skills page, which works the same way,
+with a name and an optional description. From the command line, use a CSV file
+with `Skill Name` and `Description` columns:
+
+```powershell
+python manage.py import_skills skills.csv --dry-run  # report only
+python manage.py import_skills skills.csv
+```
+
+A skill that already exists only has a blank description filled in, and deleted
+skills stay deleted.
+
 ### Users and data
 
 Each user has their own private data. Jobs, contacts and uploaded files belong

@@ -80,12 +80,37 @@ class CompanyForm(forms.ModelForm[Company]):
         return name
 
 
+@final
+class SkillForm(forms.ModelForm[Skill]):
+    """A shared skill (staff only)."""
+
+    @final
+    class Meta:
+        model = Skill
+        fields: ClassVar[list[str]] = ["name", "description"]
+        help_texts: ClassVar[dict[str, str]] = {
+            "description": "A sentence on what the skill covers.",
+        }
+        widgets: ClassVar[dict[str, forms.Widget]] = {
+            "name": forms.TextInput(attrs={"autofocus": True}),
+            "description": forms.Textarea(attrs={"rows": 4, "class": "resize-y"}),
+        }
+
+    def clean_name(self) -> str:
+        """Skill names are unique ignoring case (excluding the skill being edited)."""
+        name = cast(str, self.cleaned_data["name"]).strip()
+        skill = self.instance
+        if active_skills().filter(name__iexact=name).exclude(id=skill.id).exists():
+            raise ValidationError("A skill with this name already exists.")
+        return name
+
+
 MAX_CSV_UPLOAD_BYTES = 1024 * 1024
 
 
 @final
-class CompanyImportUploadForm(forms.Form):
-    """A CSV file of companies. cleaned_data["file"] is its bytes."""
+class CSVUploadForm(forms.Form):
+    """A CSV file to import. cleaned_data["file"] is its bytes."""
 
     file = forms.FileField(
         label="CSV file",
@@ -102,14 +127,16 @@ class CompanyImportUploadForm(forms.Form):
 
 
 @final
-class CompanyImportMappingForm(forms.Form):
-    """Which column of an uploaded CSV file fills each company field."""
+class CSVMappingForm(forms.Form):
+    """Which column of an uploaded CSV file fills each field of `model_form`.
+    Only the name is required."""
 
     def __init__(
         self,
         data: QueryDict | None = None,
         *,
         headers: list[str],
+        model_form: type[CompanyForm | SkillForm],
         initial: dict[str, int] | None = None,
     ) -> None:
         super().__init__(data, initial=initial)
@@ -123,16 +150,16 @@ class CompanyImportMappingForm(forms.Form):
             )
             for index, header in enumerate(headers)
         ]
-        company_fields = CompanyForm.base_fields
-        for name in CompanyForm.Meta.fields:
+        noun = model_form._meta.model._meta.verbose_name
+        for name, form_field in model_form.base_fields.items():
             required = name == "name"
             blank = "Choose a column" if required else "Don't import"
             self.fields[name] = forms.ChoiceField(
-                label=company_fields[name].label,
+                label=form_field.label,
                 choices=[("", blank), *choices],
                 required=required,
                 error_messages={
-                    "required": "Choose the column that holds the company name."
+                    "required": f"Choose the column that holds the {noun} name."
                 },
             )
 
@@ -259,31 +286,6 @@ def make_job_form(data: QueryDict | None, job: Job | None = None) -> JobForm:
     workplace = cast(forms.ChoiceField, form.fields["workplace_type"])
     workplace.choices = [("", "Not specified"), *Job.WorkplaceType.choices]
     return form
-
-
-@final
-class SkillForm(forms.ModelForm[Skill]):
-    """A shared skill (staff only)."""
-
-    @final
-    class Meta:
-        model = Skill
-        fields: ClassVar[list[str]] = ["name", "description"]
-        help_texts: ClassVar[dict[str, str]] = {
-            "description": "A sentence on what the skill covers.",
-        }
-        widgets: ClassVar[dict[str, forms.Widget]] = {
-            "name": forms.TextInput(attrs={"autofocus": True}),
-            "description": forms.Textarea(attrs={"rows": 4, "class": "resize-y"}),
-        }
-
-    def clean_name(self) -> str:
-        """Skill names are unique ignoring case (excluding the skill being edited)."""
-        name = cast(str, self.cleaned_data["name"]).strip()
-        skill = self.instance
-        if active_skills().filter(name__iexact=name).exclude(id=skill.id).exists():
-            raise ValidationError("A skill with this name already exists.")
-        return name
 
 
 # --- Navigation --------------------------------------------------------------------

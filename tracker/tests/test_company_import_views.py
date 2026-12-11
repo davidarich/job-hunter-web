@@ -6,7 +6,8 @@ from django.urls import reverse
 
 from accounts.models import User
 
-from ..company_import import MAX_ROWS, guess_columns
+from ..company_import import HEADER_ALIASES
+from ..csv_import import MAX_ROWS, guess_columns
 from ..models import Company
 
 UPLOAD = reverse("tracker:company_import")
@@ -65,7 +66,8 @@ class CompanyImportViewTests(TestCase):
     def test_matches_headings_to_fields(self):
         self.assertEqual(
             guess_columns(
-                ["Career Page URL", "COMPANY_NAME", "Notes", "Staffing-Agency"]
+                ["Career Page URL", "COMPANY_NAME", "Notes", "Staffing-Agency"],
+                HEADER_ALIASES,
             ),
             {"careers_url": 0, "name": 1, "is_staffing_agency": 3},
         )

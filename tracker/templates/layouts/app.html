@@ -77,10 +77,10 @@
           <p class="mb-2 hidden px-3 text-xs text-ink-faint lg:block">Admin</p>
           <a href="{% url 'tracker:skills' %}"
              {% if url_name == "skills" %}aria-current="page"{% endif %}
-             class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if url_name == 'skills' or url_name == 'skill_add' or url_name == 'skill_edit' %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
+             class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if url_name == 'skills' or url_name == 'skill_add' or url_name == 'skill_edit' or url_name == 'skill_import' or url_name == 'skill_import_review' or url_name == 'skill_import_result' %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
             {% include "partials/icon.html" with name="sparkles" %}
             <span class="sr-only sm:not-sr-only">Skills</span>
-            {% if url_name == "skills" or url_name == "skill_add" or url_name == "skill_edit" %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
+            {% if url_name == "skills" or url_name == "skill_add" or url_name == "skill_edit" or url_name == "skill_import" or url_name == "skill_import_review" or url_name == "skill_import_result" %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
           </a>
           <a href="{% url 'tracker:nav_links' %}"
              {% if url_name == "nav_links" %}aria-current="page"{% endif %}
