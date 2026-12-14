@@ -78,6 +78,9 @@ KIND_OPERATORS: dict[Kind, tuple[str, ...]] = {
     Kind.SKILL: ("equals", "contains", "starts_with", "ends_with", "in", "blank"),
 }
 
+# The largest number a rule can hold: that of an integer column.
+MAX_NUMBER = 2**31 - 1
+
 # Operators written with a "not:" prefix are the negated version.
 NEGATION_PREFIX = "not:"
 
@@ -343,6 +346,8 @@ def _parse_number(text: str) -> int:
     if not match:
         raise ValidationError(f"“{text}” isn't a number.")
     number = float(match.group(1)) * (1000 if match.group(2) else 1)
+    if number > MAX_NUMBER:  # including infinity, from hundreds of digits
+        raise ValidationError(f"“{text}” is too large.")
     return round(number)
 
 

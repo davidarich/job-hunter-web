@@ -151,6 +151,24 @@ class CompanyTests(AdvancedSearchTestCase):
         self.assertContains(page, "isn&#x27;t a number")
         self.assertContains(page, ">Acme<")
 
+    def test_numbers_too_large_to_store_are_reported(self):
+        _ = Company.objects.create(name="Acme")
+        for number in ("2147483648", "9" * 400):
+            with self.subTest(digits=len(number)):
+                page = self.get(
+                    search("tracker:companies", (0, "job_count", "gte", number, ""))
+                )
+                self.assertContains(page, "is too large")
+                self.assertContains(page, ">Acme<")
+
+    def test_inputs_are_hidden_by_attribute_so_the_script_can_show_them(self):
+        _ = Company.objects.create(name="Acme")
+        url = search("tracker:companies", (0, "name", "contains", "a", ""))
+        page = self.get(url).content.decode()
+        self.assertIn('data-role="value2-box"', page)
+        self.assertRegex(page, r'data-role="value2-box" class="[^"]*" hidden>')
+        self.assertNotRegex(page, r'class="[^"]*[ "]hidden[ "][^>]*data-role="value')
+
     def test_no_matches(self):
         _ = Company.objects.create(name="Acme")
         page = self.get(

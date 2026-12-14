@@ -19,9 +19,7 @@ function init(form) {
   const groupTemplate = form.querySelector("template[data-group-template]");
   let nextGroup = Number(form.dataset.nextGroup);
 
-  for (const button of form.querySelectorAll("button[hidden][data-action]")) {
-    button.hidden = false;
-  }
+  reveal(form);
   for (const row of form.querySelectorAll("[data-rule]")) syncValues(row);
   refresh();
 
@@ -55,7 +53,15 @@ function init(form) {
   function addGroup() {
     const html = groupTemplate.innerHTML.replaceAll("__group__", nextGroup++);
     groupsBox.insertAdjacentHTML("beforeend", html);
+    reveal(groupsBox.lastElementChild);
     return groupsBox.lastElementChild;
+  }
+
+  // The buttons need this script, so the server sends them hidden.
+  function reveal(root) {
+    for (const button of root.querySelectorAll("button[hidden][data-action]")) {
+      button.hidden = false;
+    }
   }
 
   function addRule(group) {
