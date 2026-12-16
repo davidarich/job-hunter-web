@@ -29,6 +29,10 @@ from .helpers import Json, McpTestCase, items, names
 
 ALL_TOOLS = {
     "get_application_context",
+    "list_context_notes",
+    "get_context_note",
+    "create_context_note",
+    "update_context_note",
     "list_jobs",
     "get_job",
     "create_job",
@@ -71,6 +75,16 @@ class ToolListTests(McpTestCase):
         self.assertFalse(annotations["update_job"].destructive_hint)
         self.assertTrue(annotations["get_application_documents"].read_only_hint)
         self.assertTrue(annotations["get_resume_file"].read_only_hint)
+        self.assertTrue(annotations["list_context_notes"].read_only_hint)
+        self.assertTrue(annotations["get_context_note"].read_only_hint)
+        for name in ("create_context_note", "update_context_note"):
+            self.assertFalse(annotations[name].read_only_hint)
+            self.assertFalse(annotations[name].destructive_hint)
+        self.assertTrue(annotations["update_context_note"].idempotent_hint)
+        self.assertEqual(tools["create_context_note"].title, "Add a context note")
+        self.assertIn(
+            "only when the user asks", tools["create_context_note"].description or ""
+        )
         recording = annotations["record_application"]
         self.assertFalse(recording.read_only_hint)
         self.assertFalse(recording.destructive_hint)
@@ -350,6 +364,141 @@ class ApplicationContextToolTests(McpTestCase):
         theirs = Job.objects.create(user_owner=other, company=company, title="X")
         message = self.error("get_application_context", application_id=str(theirs.id))
         self.assertIn("No job with this ID.", message)
+
+
+class ContextNoteToolTests(McpTestCase):
+    other: ClassVar[User]
+
+    @classmethod
+    @override
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.other = User.objects.create_user("someone@example.com", "x")
+
+    def note(self, title: str, text: str = "Text.", **fields: object) -> ContextNote:
+        return ContextNote.objects.create(
+            user_owner=self.user, title=title, text=text, **fields
+        )
+
+    def listed(self, **arguments: object) -> list[Json]:
+        return cast(list[Json], self.ok("list_context_notes", **arguments)["result"])
+
+    def test_list_the_users_live_notes_oldest_first(self):
+        first = self.note("Resume Notes", "One page.")
+        _ = self.note("Cover Letter Notes")
+        _ = self.note("Deleted", is_deleted=True, deleted_at=timezone.now())
+        _ = ContextNote.objects.create(user_owner=self.other, title="Theirs", text="x")
+
+        notes = self.listed()
+        self.assertEqual(
+            [note["title"] for note in notes], ["Resume Notes", "Cover Letter Notes"]
+        )
+        self.assertEqual(notes[0]["id"], str(first.id))
+        self.assertEqual(notes[0]["text"], "One page.")
+        self.assertIn("updated_at", notes[0])
+
+    def test_the_title_filter_is_exact(self):
+        wanted = self.note("Resume Notes")
+        _ = self.note("Resume Notes (old)")
+        _ = self.note("resume notes")
+        _ = self.note("Resume Notes", is_deleted=True, deleted_at=timezone.now())
+        _ = ContextNote.objects.create(
+            user_owner=self.other, title="Resume Notes", text="x"
+        )
+
+        notes = self.listed(title=" Resume Notes ")
+        self.assertEqual([note["id"] for note in notes], [str(wanted.id)])
+        self.assertEqual(self.listed(title="Resume"), [])
+
+    def test_get_a_note(self):
+        note = self.note("Resume Notes", "One page.")
+        got = self.ok("get_context_note", note_id=str(note.id))
+        self.assertEqual(
+            (got["id"], got["title"], got["text"]),
+            (str(note.id), "Resume Notes", "One page."),
+        )
+
+    def test_create_a_note(self):
+        created = self.ok(
+            "create_context_note",
+            note={"title": "  Resume Notes ", "text": "\n Keep it to one page. \n"},
+        )
+        self.assertEqual(created["title"], "Resume Notes")
+        self.assertEqual(created["text"], "Keep it to one page.")
+        saved = ContextNote.objects.get(id=cast(str, created["id"]))
+        self.assertEqual(saved.user_owner, self.user)
+        self.assertEqual(saved.text, "Keep it to one page.")
+
+        # It's part of the application context from then on.
+        context = cast(list[Json], self.ok("get_application_context")["context"])
+        self.assertEqual(
+            [(note["title"], note["text"]) for note in context],
+            [("Resume Notes", "Keep it to one page.")],
+        )
+
+    def test_invalid_notes_are_refused_with_the_forms_messages(self):
+        message = self.error("create_context_note", note={"title": " ", "text": ""})
+        self.assertIn("- title: This field is required.", message)
+        self.assertIn("- text: This field is required.", message)
+
+        message = self.error(
+            "create_context_note", note={"title": "x" * 201, "text": "y" * 20_001}
+        )
+        self.assertIn(
+            "- title: Ensure this value has at most 200 characters (it has 201).",
+            message,
+        )
+        self.assertIn(
+            "- text: Ensure this value has at most 20000 characters (it has 20001).",
+            message,
+        )
+        self.assertFalse(ContextNote.objects.exists())
+
+        # The longest allowed are fine.
+        _ = self.ok(
+            "create_context_note", note={"title": "x" * 200, "text": "y" * 20_000}
+        )
+
+    def test_update_changes_only_the_fields_given(self):
+        note = self.note("Resume Notes", "Old.")
+        before = note.updated_at
+        changed = self.ok(
+            "update_context_note",
+            note_id=str(note.id),
+            changes={"text": " New. "},
+        )
+        self.assertEqual(changed["title"], "Resume Notes")
+        self.assertEqual(changed["text"], "New.")
+        note.refresh_from_db()
+        self.assertEqual((note.title, note.text), ("Resume Notes", "New."))
+        self.assertGreater(note.updated_at, before)
+        self.assertEqual(
+            datetime.fromisoformat(cast(str, changed["updated_at"])), note.updated_at
+        )
+
+        message = self.error(
+            "update_context_note", note_id=str(note.id), changes={"text": ""}
+        )
+        self.assertIn("- text: This field is required.", message)
+
+    def test_other_users_and_deleted_notes_are_not_found(self):
+        theirs = ContextNote.objects.create(
+            user_owner=self.other, title="Theirs", text="x"
+        )
+        deleted = self.note("Gone", is_deleted=True, deleted_at=timezone.now())
+        for note in (theirs, deleted, None):
+            note_id = str(note.id if note else uuid.uuid4())
+            message = self.error("get_context_note", note_id=note_id)
+            self.assertIn("No such context note.", message)
+            message = self.error(
+                "update_context_note",
+                note_id=str(note.id if note else uuid.uuid4()),
+                changes={"text": "Mine now."},
+            )
+            self.assertIn("No such context note.", message)
+        theirs.refresh_from_db()
+        deleted.refresh_from_db()
+        self.assertEqual((theirs.text, deleted.text), ("x", "Text."))
 
 
 PDF = b"%PDF-1.7\n% a tiny test document\n%%EOF\n"

@@ -352,6 +352,28 @@ class ContextNoteOut(Schema):
     updated_at: datetime
 
 
+# Titles of at most 200 characters, and text of at most 20,000, both required
+# (checked by the Context page's form, with its messages).
+class ContextNoteIn(Schema):
+    title: str
+    text: str
+
+
+class ContextNotePatch(Schema):
+    title: str = ""
+    text: str = ""
+
+
+CONTEXT_NOTE_TITLE_HELP = (
+    "Only the notes with exactly this title (case-sensitive), to look one up "
+    + "by name."
+)
+
+
+class ContextNoteParams(Schema):
+    title: str = Field(default="", max_length=200, description=CONTEXT_NOTE_TITLE_HELP)
+
+
 APPLICATION_ID_HELP = (
     "The ID of one of your jobs (see the jobs list), such as the one you're "
     + "applying to: its details come back as `job`. Leave it out for no job."

@@ -94,9 +94,9 @@ Job application tracker written in Python using the Django framework.
 
 ### API
 
-- **JSON REST API** to add, read and update jobs, companies and skills, with
-  interactive docs. A job can name an existing company, and set its status,
-  which is added to the status history.
+- **JSON REST API** to add, read and update jobs, companies, skills and your
+  Context notes, with interactive docs. A job can name an existing company,
+  and set its status, which is added to the status history.
 - **OAuth 2.0 authentication** (the refresh token grant): refresh tokens
   are created and revoked on the API tokens page and exchanged for
   short-lived access tokens. An app an administrator registers can instead
@@ -110,7 +110,7 @@ Job application tracker written in Python using the Django framework.
 ### MCP server
 
 - **AI agents** AI Agents can list,
-  read, add and change jobs, companies and skills, with the same rules as the
+  read, add and change jobs, companies, skills and your Context notes, with the same rules as the
   API, through a [Model Context Protocol](https://modelcontextprotocol.io/)
   server.
 - **Application documents:** once you've submitted an application, an MCP
@@ -376,6 +376,7 @@ apps**.
 | --- | --- |
 | `profile:read` | `GET /me` |
 | `application-context:read` | `GET /application-context` |
+| `context:read`, `context:write` | Reading, and adding or changing, your context notes |
 | `jobs:read` | `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/application/documents` |
 | `jobs:create` | `POST /jobs` |
 | `jobs:update` | `PATCH /jobs/{id}`, `POST /jobs/{id}/application/record` |
@@ -395,6 +396,9 @@ scopes, and apps that register themselves can't use the API at all.
 | `POST /api/v1/oauth/revoke`           | End the access a token gives (RFC 7009; no access token needed)                                                                                                                                                                                                                                                                                                                                                       |
 | `GET /api/v1/me`                      | The user the access token belongs to                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GET /api/v1/application-context`     | Everything AI needs to fill in job applications for you, in one response: `profile` (names, email, phone number), `resume` (summary, skills, work history, education and certifications; dates are months, `YYYY-MM`) and `context` (your notes from the Context page, oldest first). With `application_id` (one of your jobs' IDs), `job` holds that job as `GET /jobs/{id}` gives it; otherwise it's `null`                                                                                                                                 |
+| `GET /api/v1/context-notes`           | Your notes from the Context page, oldest first (not paged: a plain list). `title` gives only the notes with exactly that title (trimmed, case-sensitive) |
+| `POST /api/v1/context-notes`          | Add a context note: `title` (at most 200 characters) and `text` (at most 20,000), with the Context page's rules |
+| `GET`, `PATCH /api/v1/context-notes/{id}` | Read or change one of your context notes |
 | `GET /api/v1/companies`               | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /api/v1/companies`              | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET`, `PATCH /api/v1/companies/{id}` | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -410,7 +414,7 @@ scopes, and apps that register themselves can't use the API at all.
 
 Deleting isn't offered through the API yet.
 
-- **Lists** take `limit` (default 25, at most 100) and `offset`, and return
+- **Lists** (except `GET /context-notes`) take `limit` (default 25, at most 100) and `offset`, and return
   `{"count": <all matches>, "items": [...]}`.
 - **PATCH** changes only the fields sent.
 - **`creation_source`** in companies, jobs and skills is `manual` (added in the
@@ -510,6 +514,8 @@ they create are marked `mcp`.
 | Tool                                                                | Does                                                                                          |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `get_application_context`                                           | Your profile, resume and Context notes, and a job given as `application_id`, like `GET /api/v1/application-context` |
+| `list_context_notes`                                                | Your Context notes, oldest first; `title` finds the ones with exactly that title, like `GET /api/v1/context-notes` |
+| `get_context_note`, `create_context_note`, `update_context_note`    | Read, add or change a Context note, like `GET`, `POST` and `PATCH /api/v1/context-notes` (`update_context_note` changes only the fields given) |
 | `list_jobs`                                                         | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging) |
 | `get_job`, `create_job`, `update_job`                               | Read, add or change a job (`update_job` changes only the fields given)                        |
 | `set_job_status`                                                    | Set a job's status, added to its status history                                               |

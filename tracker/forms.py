@@ -5,6 +5,7 @@ from typing import ClassVar, cast, final, override
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
+from django.core.validators import MaxLengthValidator
 from django.db.models.functions import Lower
 from django.http import QueryDict
 
@@ -570,9 +571,24 @@ class CertificationForm(forms.ModelForm[Certification]):
 type ResumeEntryForm = WorkExperienceForm | EducationForm | CertificationForm
 
 
+# The most a context note's text can hold (the site, the API and the MCP server).
+MAX_CONTEXT_NOTE_CHARS = 20_000
+
+
 @final
 class ContextNoteForm(forms.ModelForm[ContextNote]):
     """A note of the user's application context, for AI writing their answers."""
+
+    def __init__(
+        self, data: QueryDict | None = None, instance: ContextNote | None = None
+    ) -> None:
+        super().__init__(data, instance=instance)
+        text = cast(forms.CharField, self.fields["text"])
+        text.max_length = MAX_CONTEXT_NOTE_CHARS
+        text.validators.append(MaxLengthValidator(MAX_CONTEXT_NOTE_CHARS))
+        cast(forms.Textarea, text.widget).attrs["maxlength"] = str(
+            MAX_CONTEXT_NOTE_CHARS
+        )
 
     @final
     class Meta:

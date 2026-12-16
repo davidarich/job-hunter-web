@@ -128,6 +128,8 @@ class DocsTests(ApiTestCase):
                 "/api/v1/application-context",
                 "/api/v1/companies",
                 "/api/v1/companies/{company_id}",
+                "/api/v1/context-notes",
+                "/api/v1/context-notes/{note_id}",
                 "/api/v1/jobs",
                 "/api/v1/jobs/{job_id}",
                 "/api/v1/jobs/{job_id}/application/documents",

@@ -11,6 +11,8 @@ SCOPES: dict[str, str] = {
         "see your profile, resume and application context, to fill in and "
         "answer job applications for you"
     ),
+    "context:read": "see your context notes",
+    "context:write": "add and change your context notes",
     "jobs:read": "see your jobs",
     "jobs:create": "add jobs",
     "jobs:update": "change your jobs, including their status",

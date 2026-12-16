@@ -17,6 +17,7 @@ from .routers import (
     application_context,
     application_documents,
     companies,
+    context_notes,
     jobs,
     me,
     oauth,
@@ -24,8 +25,9 @@ from .routers import (
 )
 
 DESCRIPTION = (
-    "Add and change your jobs, companies and skills, and read what AI needs "
-    + "to fill in job applications for you (`GET /application-context`).\n\n"
+    "Add and change your jobs, companies, skills and context notes, and read "
+    + "what AI needs to fill in job applications for you "
+    + "(`GET /application-context`).\n\n"
     + "**Authentication is OAuth 2.0** (the refresh token grant). Create a "
     + "refresh token on your API tokens page, then exchange it at "
     + "`POST /api/v1/oauth/token` for an access token, which lasts 15 minutes, "
@@ -50,6 +52,7 @@ api.add_router("/jobs", application_documents.router)
 api.add_router("/me", me.router)
 api.add_router("/skills", skills.router)
 api.add_router("/application-context", application_context.router)
+api.add_router("/context-notes", context_notes.router)
 
 
 @api.exception_handler(AuthenticationError)

@@ -5,7 +5,7 @@ from typing import ClassVar, cast, override
 from accounts.api_tokens import issue_api_grant, refresh_tokens
 from accounts.models import OAuthClient
 from accounts.scopes import SCOPES
-from tracker.models import Company, Job, Skill
+from tracker.models import Company, ContextNote, Job, Skill
 
 from ..auth import TokenAuth
 from ..urls import api
@@ -17,6 +17,7 @@ class ScopeTests(ApiTestCase):
     company: ClassVar[Company]
     skill: ClassVar[Skill]
     job: ClassVar[Job]
+    note: ClassVar[ContextNote]
 
     @classmethod
     @override
@@ -35,13 +36,21 @@ class ScopeTests(ApiTestCase):
         cls.job = Job.objects.create(
             user_owner=cls.user, company=cls.company, title="Engineer"
         )
+        cls.note = ContextNote.objects.create(
+            user_owner=cls.user, title="Resume Notes", text="One page."
+        )
 
     def routes(self) -> list[tuple[str, str, str]]:
         """Each route with the scope it needs."""
         company, skill, job = self.company.id, self.skill.id, self.job.id
+        note = self.note.id
         return [
             ("GET", "me", "profile:read"),
             ("GET", "application-context", "application-context:read"),
+            ("GET", "context-notes", "context:read"),
+            ("GET", f"context-notes/{note}", "context:read"),
+            ("POST", "context-notes", "context:write"),
+            ("PATCH", f"context-notes/{note}", "context:write"),
             ("GET", "jobs", "jobs:read"),
             ("GET", f"jobs/{job}", "jobs:read"),
             ("POST", "jobs", "jobs:create"),

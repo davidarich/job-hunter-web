@@ -35,6 +35,7 @@ from accounts.models import User
 from api.errors import INVALID_FIELDS, FieldErrors
 from api.schemas import (
     APPLICATION_ID_HELP,
+    CONTEXT_NOTE_TITLE_HELP,
     MAX_PAGE_SIZE,
     POSTING_URL_HELP,
     ApplicationContextOut,
@@ -43,6 +44,9 @@ from api.schemas import (
     CompanyIn,
     CompanyOut,
     CompanyPatch,
+    ContextNoteIn,
+    ContextNoteOut,
+    ContextNotePatch,
     CoverLetterIn,
     DocumentIn,
     JobIn,
@@ -58,7 +62,13 @@ from api.schemas import (
     StatusFilter,
     StatusValue,
 )
-from api.services import application_documents, companies, jobs, skills
+from api.services import (
+    application_documents,
+    companies,
+    context_notes,
+    jobs,
+    skills,
+)
 from api.services.application_context import application_context
 from tracker.application_documents import MAX_MCP_REQUEST_BYTES
 from tracker.models import CreationSource
@@ -88,6 +98,10 @@ jobs ask for.
   for the person, call get_application_context: it has their profile,
   resume and the notes they wrote for you to consider. Give the job's ID as
   application_id to get the job's details with them.
+- Context notes (get_application_context's `context`) are the person's
+  instructions for you; list_context_notes, get_context_note,
+  create_context_note and update_context_note manage them when the person
+  asks.
 - Before adding a job from a posting link, call list_jobs with posting_url
   to check it isn't saved already.
 - A job's company can be given by name (company_name): it's matched to an
@@ -204,6 +218,45 @@ def add_tools(server: MCPServer[None]) -> None:
         Give `application_id`, the ID of the user's job being applied to,
         to get that job's details as `job` too."""
         return await as_user(lambda user: application_context(user, application_id))
+
+    @tool(READ_ONLY, "List context notes")
+    async def list_context_notes(
+        title: Annotated[
+            str,
+            Field(max_length=200, description=CONTEXT_NOTE_TITLE_HELP),
+        ] = "",
+    ) -> list[ContextNoteOut]:
+        """The user's context notes, oldest first: their standing
+        instructions for you when you write application answers and documents
+        for them (the same notes get_application_context gives as `context`).
+        Give `title` to find one by its title."""
+        return await as_user(lambda user: context_notes.list_context_notes(user, title))
+
+    @tool(READ_ONLY, "Get a context note")
+    async def get_context_note(note_id: uuid.UUID) -> ContextNoteOut:
+        """One of the user's context notes, by ID (from list_context_notes)."""
+        return await as_user(
+            lambda user: context_notes.context_note_detail(user, note_id)
+        )
+
+    @tool(CREATES, "Add a context note")
+    async def create_context_note(note: ContextNoteIn) -> ContextNoteOut:
+        """Add a context note: a standing instruction for writing the user's
+        application answers and documents. Add one only when the user asks.
+        The title (at most 200 characters) and text (at most 20,000) are
+        required, and trimmed."""
+        return await as_user(lambda user: context_notes.create_context_note(user, note))
+
+    @tool(CHANGES, "Change a context note")
+    async def update_context_note(
+        note_id: uuid.UUID, changes: ContextNotePatch
+    ) -> ContextNoteOut:
+        """Change one of the user's context notes (by ID, from
+        list_context_notes): only the fields given in `changes` are changed.
+        Change one only when the user asks."""
+        return await as_user(
+            lambda user: context_notes.update_context_note(user, note_id, changes)
+        )
 
     # --- Jobs ----------------------------------------------------------------------
 
