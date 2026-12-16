@@ -380,8 +380,8 @@ class JobFormSkillsTests(TestCase):
         response = self.client.get(reverse("tracker:job_add"))
         self.assertContains(
             response,
-            f'<option value="{self.docker.id}"'
-            ' data-aliases="[&quot;containers&quot;, &quot;dock&quot;]">Docker</option>',
+            f'<option value="{self.docker.id}" data-aliases='
+            + '"[&quot;containers&quot;, &quot;dock&quot;]">Docker</option>',
         )
         self.assertContains(
             response, f'<option value="{self.python.id}">Python</option>'

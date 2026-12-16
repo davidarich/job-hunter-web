@@ -1,6 +1,7 @@
 """Forms for users managing their own tracker data."""
 
 import json
+import uuid
 from typing import ClassVar, cast, final, override
 
 from django import forms
@@ -11,6 +12,7 @@ from django.db.models.functions import Lower
 from django.http import QueryDict
 
 from .models import (
+    SKILL_ALIAS_MAX_LENGTH,
     Certification,
     Company,
     Contact,
@@ -119,26 +121,30 @@ class SkillSelect(forms.SelectMultiple):
         self._aliases: dict[str, list[str]] = {}  # skill id → aliases, set on render
 
     @override
-    def optgroups(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def optgroups(
         self, name: str, value: list[str], attrs: dict[str, object] | None = None
-    ):
+    ) -> list[tuple[str | None, list[dict[str, object]], int | None]]:
         aliases: dict[str, list[str]] = {}
-        for skill_id, alias in SkillAlias.objects.values_list("skill_id", "alias"):
+        rows = cast(
+            list[tuple[uuid.UUID, str]],
+            list(SkillAlias.objects.values_list("skill_id", "alias")),
+        )
+        for skill_id, alias in rows:
             aliases.setdefault(str(skill_id), []).append(alias)
         self._aliases = aliases
         return super().optgroups(name, value, attrs)
 
     @override
-    def create_option(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def create_option(
         self,
         name: str,
         value: object,
-        label: object,
+        label: int | str,
         selected: bool,
         index: int,
         subindex: int | None = None,
         attrs: dict[str, object] | None = None,
-    ):
+    ) -> dict[str, object]:
         option = super().create_option(
             name, value, label, selected, index, subindex, attrs
         )
@@ -172,7 +178,7 @@ class SkillAliasesForm(forms.Form):
             alias = " ".join(line.split())
             if not alias or alias.lower() in seen:
                 continue
-            if len(alias) > SkillAlias._meta.get_field("alias").max_length:
+            if len(alias) > SKILL_ALIAS_MAX_LENGTH:
                 raise ValidationError(f"“{alias[:30]}…” is too long for an alias.")
             seen.add(alias.lower())
             aliases.append(alias)
@@ -200,10 +206,10 @@ class SkillAliasesForm(forms.Form):
         for existing in self.skill.aliases.all():
             if existing.alias.lower() not in keep:
                 _ = existing.delete()
-        have = {
-            alias.lower(): alias
-            for alias in self.skill.aliases.values_list("alias", flat=True)
-        }
+        current = cast(
+            list[str], list(self.skill.aliases.values_list("alias", flat=True))
+        )
+        have = {alias.lower(): alias for alias in current}
         for alias in wanted:
             if alias.lower() not in have:
                 _ = SkillAlias.objects.create(skill=self.skill, alias=alias)

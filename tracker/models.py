@@ -140,6 +140,8 @@ class Skill(models.Model):
         null=True, blank=True
     )
     creation_source: models.CharField[str] = creation_source_field()
+    # The reverse of SkillAlias.skill.
+    aliases: ClassVar["RelatedManager[SkillAlias]"]
 
     class Meta:
         ordering: ClassVar[list[str]] = ["name"]
@@ -159,6 +161,9 @@ class Skill(models.Model):
         return self.name
 
 
+SKILL_ALIAS_MAX_LENGTH = 100
+
+
 class SkillAlias(models.Model):
     """Another name for a skill, e.g. "k8s" for Kubernetes.
 
@@ -172,7 +177,7 @@ class SkillAlias(models.Model):
     skill: models.ForeignKey[Skill] = models.ForeignKey(
         Skill, on_delete=models.CASCADE, related_name="aliases"
     )
-    alias: models.CharField[str] = models.CharField(max_length=100)
+    alias: models.CharField[str] = models.CharField(max_length=SKILL_ALIAS_MAX_LENGTH)
 
     class Meta:
         ordering: ClassVar[list[str]] = ["alias"]

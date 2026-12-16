@@ -1,4 +1,4 @@
-from typing import final, override
+from typing import ClassVar, final, override
 
 from django.test import TestCase
 from django.urls import reverse
@@ -10,14 +10,22 @@ from ..models import Skill, SkillAlias
 
 @final
 class SkillAliasTests(TestCase):
+    staff: ClassVar[User]
+    k8s: ClassVar[Skill]
+    python: ClassVar[Skill]
+    url: ClassVar[str]
+
+    @classmethod
+    @override
+    def setUpTestData(cls) -> None:
+        cls.staff = User.objects.create(email="staff@example.com", is_staff=True)
+        cls.k8s = Skill.objects.create(name="Kubernetes")
+        cls.python = Skill.objects.create(name="Python")
+        cls.url = reverse("tracker:skill_edit", args=[cls.k8s.id])
+
     @override
     def setUp(self) -> None:
-        self.client.force_login(
-            User.objects.create(email="staff@example.com", is_staff=True)
-        )
-        self.k8s = Skill.objects.create(name="Kubernetes")
-        self.python = Skill.objects.create(name="Python")
-        self.url = reverse("tracker:skill_edit", args=[self.k8s.id])
+        self.client.force_login(self.staff)
 
     def save(self, aliases: str, url: str | None = None):
         return self.client.post(
