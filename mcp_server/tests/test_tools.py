@@ -1,9 +1,13 @@
 """The MCP server's tools: the same behaviour as the JSON API's endpoints,
 for the user of the access token, with failures as tool errors."""
 
+import base64
 import uuid
+from datetime import datetime
 from typing import ClassVar, cast, override
 
+from django.core.files.base import ContentFile
+from django.utils import timezone
 from mcp.client import Client
 from mcp.client.client import ConnectMode
 from mcp_types import Tool
@@ -14,10 +18,12 @@ from tracker.models import (
     ApplicationStatusChange,
     Company,
     ContextNote,
+    File,
     Job,
     Resume,
     Skill,
 )
+from tracker.tests.helpers import temporary_media
 
 from .helpers import Json, McpTestCase, items, names
 
@@ -28,6 +34,9 @@ ALL_TOOLS = {
     "create_job",
     "update_job",
     "set_job_status",
+    "record_application",
+    "get_application_documents",
+    "get_resume_file",
     "list_companies",
     "get_company",
     "create_company",
@@ -60,6 +69,16 @@ class ToolListTests(McpTestCase):
         self.assertTrue(annotations["list_jobs"].read_only_hint)
         self.assertFalse(annotations["create_job"].read_only_hint)
         self.assertFalse(annotations["update_job"].destructive_hint)
+        self.assertTrue(annotations["get_application_documents"].read_only_hint)
+        self.assertTrue(annotations["get_resume_file"].read_only_hint)
+        recording = annotations["record_application"]
+        self.assertFalse(recording.read_only_hint)
+        self.assertFalse(recording.destructive_hint)
+        self.assertEqual(tools["record_application"].title, "Record an application")
+        self.assertIn(
+            "only after the person confirms",
+            tools["record_application"].description or "",
+        )
         description = tools["create_job"].description or ""
         self.assertIn("posting_url", description)
         # Docstrings are dedented.
@@ -331,6 +350,179 @@ class ApplicationContextToolTests(McpTestCase):
         theirs = Job.objects.create(user_owner=other, company=company, title="X")
         message = self.error("get_application_context", application_id=str(theirs.id))
         self.assertIn("No job with this ID.", message)
+
+
+PDF = b"%PDF-1.7\n% a tiny test document\n%%EOF\n"
+
+
+def b64(content: bytes) -> str:
+    return base64.b64encode(content).decode("ascii")
+
+
+class ApplicationDocumentToolTests(McpTestCase):
+    job: ClassVar[Job]
+
+    @classmethod
+    @override
+    def setUpClass(cls) -> None:
+        _ = temporary_media(cls)
+        super().setUpClass()
+
+    @classmethod
+    @override
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        company = Company.objects.create(name="Acme")
+        cls.job = Job.objects.create(user_owner=cls.user, company=company, title="Dev")
+
+    def record(self, **arguments: object) -> Json:
+        return self.ok("record_application", job_id=str(self.job.id), **arguments)
+
+    def test_record_an_application_and_read_its_documents(self):
+        recorded = self.record(
+            resume={"name": "Jane - Resume.pdf", "content_base64": b64(PDF)},
+            cover_letter={
+                "name": "Jane - Letter",
+                "content_base64": b64(PDF + b"letter"),
+                "text": "Dear Acme",
+            },
+        )
+        application = Application.objects.get(job=self.job)
+        self.assertEqual(recorded["application_id"], str(application.id))
+        self.assertEqual(recorded["job_id"], str(self.job.id))
+        self.assertEqual(recorded["status"], "applied")
+        self.assertIs(recorded["status_changed"], True)
+        self.assertIs(recorded["created"], True)
+        resume = cast(Json, recorded["resume"])
+        letter = cast(Json, recorded["cover_letter"])
+        self.assertEqual(resume["name"], "Jane - Resume.pdf")
+        self.assertEqual(resume["size"], len(PDF))
+        self.assertIsNone(resume["content_base64"])
+        self.assertEqual(
+            set(resume), {"id", "name", "size", "created_at", "content_base64"}
+        )
+        self.assertEqual(letter["name"], "Jane - Letter.pdf")
+        self.assertEqual(
+            File.objects.get(id=cast(str, resume["id"])).user_owner, self.user
+        )
+        assert application.resume_file is not None
+        self.assertEqual(str(application.resume_file.id), resume["id"])
+
+        got = self.ok("get_application_documents", job_id=str(self.job.id))
+        self.assertEqual(got["application_id"], str(application.id))
+        self.assertEqual(got["status"], "applied")
+        self.assertEqual(got["cover_letter_text"], "Dear Acme")
+        self.assertEqual(cast(Json, got["resume"])["id"], resume["id"])
+        self.assertIsNone(cast(Json, got["resume"])["content_base64"])
+
+        full = self.ok(
+            "get_application_documents", job_id=str(self.job.id), include_content=True
+        )
+        self.assertEqual(cast(Json, full["resume"])["content_base64"], b64(PDF))
+        self.assertEqual(
+            cast(Json, full["cover_letter"])["content_base64"], b64(PDF + b"letter")
+        )
+
+    def test_empty_text_keeps_the_text_saved_before(self):
+        letter = {"name": "Letter.pdf", "content_base64": b64(PDF), "text": "Hi"}
+        _ = self.record(cover_letter=letter)
+        again = self.record(cover_letter={**letter, "text": ""})
+        self.assertIs(again["status_changed"], False)
+        got = self.ok("get_application_documents", job_id=str(self.job.id))
+        self.assertEqual(got["cover_letter_text"], "Hi")
+
+    def test_a_job_not_applied_to_has_no_documents(self):
+        got = self.ok("get_application_documents", job_id=str(self.job.id))
+        self.assertEqual(
+            got,
+            {
+                "application_id": None,
+                "status": None,
+                "resume": None,
+                "cover_letter": None,
+                "cover_letter_text": "",
+            },
+        )
+
+    def test_failures_are_tool_errors(self):
+        message = self.error(
+            "record_application",
+            job_id=str(self.job.id),
+            resume={"name": "Resume.pdf", "content_base64": "not base64!"},
+        )
+        self.assertIn("The resume isn't valid base64.", message)
+        message = self.error(
+            "record_application",
+            job_id=str(self.job.id),
+            cover_letter={"name": "Letter.pdf", "content_base64": "@@@@"},
+        )
+        self.assertIn("The cover letter isn't valid base64.", message)
+        message = self.error(
+            "record_application",
+            job_id=str(self.job.id),
+            resume={"name": "Resume.pdf", "content_base64": b64(b"<html>")},
+        )
+        self.assertIn("The resume isn't a PDF.", message)
+        self.assertFalse(Application.objects.exists())
+
+        _ = Application.objects.create(job=self.job, status=Application.Status.CLOSED)
+        message = self.error(
+            "record_application",
+            job_id=str(self.job.id),
+            resume={"name": "Resume.pdf", "content_base64": b64(PDF)},
+        )
+        self.assertIn("This job is closed, so it can't be applied to.", message)
+        self.assertFalse(File.objects.exists())
+
+        for tool in ("record_application", "get_application_documents"):
+            message = self.error(tool, job_id=str(uuid.uuid4()))
+            self.assertIn("No job with this ID.", message)
+
+    def test_other_users_jobs_are_not_found(self):
+        other = User.objects.create_user("someone@example.com", "x")
+        theirs = Job.objects.create(
+            user_owner=other, company=self.job.company, title="X"
+        )
+        for tool in ("record_application", "get_application_documents"):
+            self.assertIn(
+                "No job with this ID.", self.error(tool, job_id=str(theirs.id))
+            )
+        self.assertFalse(Application.objects.exists())
+
+    def test_a_request_over_4_mib_is_accepted(self):
+        # A 4.5 MiB PDF is about 6 MiB of base64: over the SDK's default limit.
+        large = PDF + b"0" * (4 * 1024 * 1024 + 512 * 1024)
+        recorded = self.record(resume={"name": "Big.pdf", "content_base64": b64(large)})
+        self.assertEqual(cast(Json, recorded["resume"])["size"], len(large))
+
+    def test_get_resume_file(self):
+        self.assertIsNone(self.resume_file())
+        # A resume without an uploaded file has none either.
+        resume = Resume.objects.get_or_create(user_owner=self.user)[0]
+        resume.summary = "Engineer."
+        resume.save()
+        self.assertIsNone(self.resume_file())
+
+        uploaded_at = timezone.now()
+        resume.file.save("upload.pdf", ContentFile(PDF), save=False)
+        resume.file_name = "Jane Doe.pdf"
+        resume.file_uploaded_at = uploaded_at
+        resume.save()
+        got = self.resume_file()
+        assert got is not None
+        self.assertEqual(got["name"], "Jane Doe.pdf")
+        self.assertEqual(got["size"], len(PDF))
+        self.assertEqual(got["content_base64"], b64(PDF))
+        self.assertEqual(
+            datetime.fromisoformat(cast(str, got["uploaded_at"])), uploaded_at
+        )
+
+    def resume_file(self) -> Json | None:
+        """get_resume_file's result: the SDK sends an optional result as
+        {"result": ...}."""
+        content = self.ok("get_resume_file")
+        self.assertEqual(set(content), {"result"})
+        return cast(Json | None, content["result"])
 
 
 class ModernProtocolTests(McpTestCase):

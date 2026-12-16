@@ -15,8 +15,13 @@ metadata:
   # annotations:
     # With cert-manager, to issue the certificate in job-hunter-web-tls:
     # cert-manager.io/cluster-issuer: letsencrypt
-    # Resume PDFs are uploaded through the site: if your controller limits
-    # request bodies (some allow only 1 MB), raise it with its own annotation.
+    # Resume PDFs are uploaded through the site, and MCP calls that record an
+    # application carry its resume and cover letter: up to 16 MB a request.
+    # If your controller limits request bodies, raise the limit with its own
+    # annotation. ingress-nginx allows 1 MB by default; this raises it:
+    # nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    # On this Ingress it applies to both hostnames. That's acceptable: the
+    # site and the API check the size of what they accept themselves.
 spec:
   # Leave out to use the cluster's default IngressClass.
   # ingressClassName: <your ingress class>

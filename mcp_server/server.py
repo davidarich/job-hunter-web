@@ -38,14 +38,19 @@ from api.schemas import (
     MAX_PAGE_SIZE,
     POSTING_URL_HELP,
     ApplicationContextOut,
+    ApplicationDocumentsOut,
+    ApplicationRecordOut,
     CompanyIn,
     CompanyOut,
     CompanyPatch,
+    CoverLetterIn,
+    DocumentIn,
     JobIn,
     JobOut,
     JobParams,
     JobPatch,
     Page,
+    ResumeFileOut,
     SearchParams,
     SkillIn,
     SkillOut,
@@ -53,8 +58,9 @@ from api.schemas import (
     StatusFilter,
     StatusValue,
 )
-from api.services import companies, jobs, skills
+from api.services import application_documents, companies, jobs, skills
 from api.services.application_context import application_context
+from tracker.application_documents import MAX_MCP_REQUEST_BYTES
 from tracker.models import CreationSource
 
 from .auth import (
@@ -89,6 +95,12 @@ jobs ask for.
   on a job; only staff add them (create_company).
 - Skills must already exist (list_skills); they can be given by name.
 - Status history is kept: set_job_status records each change.
+- After the person confirms they've submitted an application, call
+  record_application with the resume and cover letter they used: it links
+  them to the job's application and marks the job applied. Closed jobs can't
+  be applied to. get_application_documents reads them back, and
+  get_resume_file has the resume PDF the person uploaded, to offer instead of
+  a generated one.
 - A job's description is plain text or HTML (see description_format). When
   you change an HTML one, send HTML with description_format "html".
 - Nothing can be deleted through this server.
@@ -261,6 +273,68 @@ def add_tools(server: MCPServer[None]) -> None:
         changes = JobPatch(status=status)
         return await as_user(lambda user: jobs.update_job(user, job_id, changes))
 
+    # --- Application documents --------------------------------------------------------
+
+    @tool(CHANGES, "Record an application")
+    async def record_application(
+        job_id: uuid.UUID,
+        resume: Annotated[
+            DocumentIn | None,
+            Field(description="The resume PDF sent with the application."),
+        ] = None,
+        cover_letter: Annotated[
+            CoverLetterIn | None,
+            Field(
+                description=(
+                    "The cover letter PDF sent with the application, and its text."
+                )
+            ),
+        ] = None,
+    ) -> ApplicationRecordOut:
+        """Record that the user applied to one of their jobs, with the
+        documents they sent. Call it only after the person confirms they
+        submitted the application on the employer's site.
+
+        It marks the job applied (unless it's already further along, such as
+        interviewing: a status never moves backwards) and links the resume
+        and cover letter PDFs to the job's application, saving them in the
+        user's files. Closed jobs are refused, and then nothing is changed.
+
+        Documents are PDFs of at most 5 MB, base64 encoded. A document left
+        out keeps the one recorded before; a new one replaces it. Both can be
+        left out to only mark the job applied. It all happens or none of it
+        does."""
+        return await as_user(
+            lambda user: application_documents.record_application(
+                user, job_id, resume, cover_letter
+            )
+        )
+
+    @tool(READ_ONLY, "Get application documents")
+    async def get_application_documents(
+        job_id: uuid.UUID,
+        include_content: Annotated[
+            bool,
+            Field(description="Include each PDF, base64 encoded, as content_base64."),
+        ] = False,
+    ) -> ApplicationDocumentsOut:
+        """The resume and cover letter recorded with the application to one
+        of the user's jobs (its latest application), and the cover letter's
+        text. Everything is null or empty if the job hasn't been applied to.
+        Set include_content to reuse the PDFs."""
+        return await as_user(
+            lambda user: application_documents.application_documents(
+                user, job_id, include_content
+            )
+        )
+
+    @tool(READ_ONLY, "Get resume file")
+    async def get_resume_file() -> ResumeFileOut | None:
+        """The resume PDF the user last uploaded to Job Tracker, base64
+        encoded, to offer instead of a generated one. Null if they haven't
+        uploaded one."""
+        return await as_user(application_documents.resume_file)
+
     # --- Companies -----------------------------------------------------------------
 
     @tool(READ_ONLY, "List companies")
@@ -407,6 +481,9 @@ def build_app() -> ASGIApp:
         streamable_http_path=path,
         json_response=True,
         stateless_http=True,
+        # Calls can carry two PDFs of up to 5 MB each, base64 encoded (the
+        # SDK's default limit is 4 MiB).
+        max_request_body_size=MAX_MCP_REQUEST_BYTES,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=allowed_hosts(),

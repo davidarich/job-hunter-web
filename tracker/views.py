@@ -20,6 +20,7 @@ from accounts.http import request_user, require_staff
 from accounts.models import User
 
 from .advanced_search import search_context
+from .application_documents import application_documents
 from .charts import build_status_chart, status_counts
 from .context_views import UNDO_KIND as CONTEXT_NOTE_UNDO_KIND
 from .context_views import restore_note
@@ -227,8 +228,8 @@ def job_add(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def job_detail(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """One of the user's jobs, with its skills and status history; anyone
-    else's is a 404."""
+    """One of the user's jobs, with its skills, the documents sent with its
+    application and its status history; anyone else's is a 404."""
     user = request_user(request)
     job = get_object_or_404(
         job_list(user, JobFilters(status=STATUS_ALL)).select_related("company"),
@@ -243,6 +244,7 @@ def job_detail(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             "history": status_changes_for(user)
             .filter(application__job=job)
             .order_by("-changed_at"),
+            "documents": application_documents(user, job.id),
         },
     )
 

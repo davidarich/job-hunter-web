@@ -317,6 +317,23 @@ class Application(models.Model):
     )
     created_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now_add=True)
     updated_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now=True)
+    # The resume and cover letter PDFs sent with the application (recorded by
+    # tracker.application_documents). Deleting a file only unlinks it. A
+    # linked file must be owned by the job's owner.
+    resume_file: "models.ForeignKey[File | None]" = models.ForeignKey(
+        "File",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    cover_letter_file: "models.ForeignKey[File | None]" = models.ForeignKey(
+        "File",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
 
     class Meta:
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -324,6 +341,25 @@ class Application(models.Model):
     @override
     def __str__(self) -> str:
         return f"{self.job} ({self.Status(self.status).label})"
+
+    @override
+    def clean(self) -> None:
+        """Linked files must belong to the job's owner."""
+        super().clean()
+        # The raw foreign keys, from the instance's fields (no query needed).
+        fields = cast(dict[str, object], vars(self))
+        if fields.get("job_id") is None:
+            return  # the missing job is reported by full_clean()
+        owner = self.job.user_owner
+        errors: dict[str, str] = {}
+        for field in ("resume_file", "cover_letter_file"):
+            if fields.get(f"{field}_id") is None:
+                continue
+            file = cast(File, getattr(self, field))
+            if file.user_owner != owner:
+                errors[field] = "The file must belong to the job's owner."
+        if errors:
+            raise ValidationError(errors)
 
     @override
     def save(
@@ -426,6 +462,12 @@ class File(models.Model):
     # only served by tracker.views.download_file, which checks ownership.
     path: models.FileField = models.FileField(
         upload_to=file_upload_path, max_length=500
+    )
+    created_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now_add=True)
+    # The size in bytes, saved with the file by tracker.application_documents
+    # (so reading it needs no storage request). Older files have none.
+    size: models.PositiveBigIntegerField[int | None] = models.PositiveBigIntegerField(
+        null=True, blank=True
     )
 
     class Meta:

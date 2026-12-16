@@ -130,6 +130,8 @@ class DocsTests(ApiTestCase):
                 "/api/v1/companies/{company_id}",
                 "/api/v1/jobs",
                 "/api/v1/jobs/{job_id}",
+                "/api/v1/jobs/{job_id}/application/documents",
+                "/api/v1/jobs/{job_id}/application/record",
                 "/api/v1/jobs/{job_id}/sync",
                 "/api/v1/me",
                 "/api/v1/oauth/register",

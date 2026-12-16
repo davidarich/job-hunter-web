@@ -13,7 +13,15 @@ from ninja.errors import AuthenticationError, ValidationError
 
 from .auth import InsufficientScope, TokenAuth, refusal
 from .errors import INVALID_FIELDS, FieldErrors, schema_errors
-from .routers import application_context, companies, jobs, me, oauth, skills
+from .routers import (
+    application_context,
+    application_documents,
+    companies,
+    jobs,
+    me,
+    oauth,
+    skills,
+)
 
 DESCRIPTION = (
     "Add and change your jobs, companies and skills, and read what AI needs "
@@ -38,6 +46,7 @@ api = NinjaAPI(
 api.add_router("/oauth", oauth.router)
 api.add_router("/companies", companies.router)
 api.add_router("/jobs", jobs.router)
+api.add_router("/jobs", application_documents.router)
 api.add_router("/me", me.router)
 api.add_router("/skills", skills.router)
 api.add_router("/application-context", application_context.router)

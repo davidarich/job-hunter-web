@@ -47,6 +47,8 @@ class ScopeTests(ApiTestCase):
             ("POST", "jobs", "jobs:create"),
             ("PATCH", f"jobs/{job}", "jobs:update"),
             ("POST", f"jobs/{job}/sync", "jobs:sync"),
+            ("POST", f"jobs/{job}/application/record", "jobs:update"),
+            ("GET", f"jobs/{job}/application/documents", "jobs:read"),
             ("GET", "companies", "companies:read"),
             ("GET", f"companies/{company}", "companies:read"),
             ("POST", "companies", "companies:write"),

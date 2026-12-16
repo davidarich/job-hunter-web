@@ -18,10 +18,11 @@ from django.http import HttpRequest
 from accounts.http import request_user
 from accounts.models import User
 
-from .models import Application, Job, SkillMatchGroup
+from .models import Application, File, Job, SkillMatchGroup
 from .ownership import (
     OWNER_PATHS,
     applications_for,
+    files_for,
     jobs_for,
     skill_match_groups_for,
 )
@@ -33,11 +34,15 @@ OWNER_EMAIL = "user_owner_email"
 # get_field_queryset can limit its choices to the user's own records. Shared
 # models (companies, skills) aren't listed: everyone may pick any of them.
 SCOPED_CHOICE_MODELS: frozenset[type[Model]] = frozenset(
-    {User, Job, Application, SkillMatchGroup}
+    {User, Job, Application, File, SkillMatchGroup}
 )
 
 type ChoiceQuerySet = (
-    QuerySet[User] | QuerySet[Job] | QuerySet[Application] | QuerySet[SkillMatchGroup]
+    QuerySet[User]
+    | QuerySet[Job]
+    | QuerySet[Application]
+    | QuerySet[File]
+    | QuerySet[SkillMatchGroup]
 )
 
 
@@ -77,6 +82,8 @@ class OwnershipMixin[M: Model](BaseModelAdmin[M]):
             return jobs_for(user)
         if related is Application:
             return applications_for(user)
+        if related is File:
+            return files_for(user)
         if related is SkillMatchGroup:
             return skill_match_groups_for(user)
         return default

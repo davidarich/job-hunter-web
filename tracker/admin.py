@@ -130,7 +130,7 @@ class ApplicationAdmin(OwnedModelAdmin[Application]):
     list_display = ["job", "status", "updated_at"]
     list_filter = ["status", ("job__company", admin.RelatedOnlyFieldListFilter)]
     search_fields = ["job__title", "job__company__name"]
-    autocomplete_fields = ["job"]
+    autocomplete_fields = ["job", "resume_file", "cover_letter_file"]
     readonly_fields = ["id", "created_at", "updated_at"]
     inlines = [CoverLetterInline, StatusChangeInline]
 
@@ -151,9 +151,9 @@ class CoverLetterAdmin(OwnedModelAdmin[CoverLetter]):
 @admin.register(File)
 @final
 class FileAdmin(OwnedModelAdmin[File]):
-    list_display = ["name", "path"]
+    list_display = ["name", "path", "size", "created_at"]
     search_fields = ["name"]
-    readonly_fields = ["id"]
+    readonly_fields = ["id", "size", "created_at"]
 
 
 @admin.register(Resume)

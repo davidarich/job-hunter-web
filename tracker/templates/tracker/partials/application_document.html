@@ -1,0 +1,10 @@
+{# One document recorded with an application (`file`, a tracker File or None), for the job page. #}
+{% if file %}
+  <a href="{% url 'download_file' file.path.name %}" class="inline-flex items-center gap-1.5 break-all text-ink underline-offset-2 hover:underline">
+    {% include "partials/icon.html" with name="document" class="size-3.5 shrink-0 text-ink-muted" %}
+    {{ file.name }}
+  </a>
+  <p class="mt-0.5 text-xs text-ink-muted tabular-nums">Uploaded <time datetime="{{ file.created_at|date:'c' }}">{{ file.created_at|date:"M j, Y" }}</time></p>
+{% else %}
+  <span class="text-ink-muted">None saved</span>
+{% endif %}

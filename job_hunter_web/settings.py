@@ -249,6 +249,12 @@ MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "uploads"))
 # set. See job_hunter_web/storage.py.
 STORAGES = storage_settings(os.environ)
 
+# The largest request body (other than uploaded files) Django reads: 16 MiB,
+# not the default 2.5 MB, so an API request recording an application can carry
+# its resume and cover letter (two PDFs of up to 5 MB, base64 encoded). Kept
+# equal to tracker.application_documents.MAX_MCP_REQUEST_BYTES (a test checks).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/stable/ref/settings/#default-auto-field
 

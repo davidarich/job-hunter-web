@@ -113,6 +113,11 @@ Job application tracker written in Python using the Django framework.
   read, add and change jobs, companies and skills, with the same rules as the
   API, through a [Model Context Protocol](https://modelcontextprotocol.io/)
   server.
+- **Application documents:** once you've submitted an application, an MCP
+  client can record it in one step: the resume and cover letter PDFs you sent
+  are saved in your files and linked to the job's application, the cover
+  letter's text is saved, and the job is marked applied. The job's page shows
+  them under **Application documents**.
 - **Log in from the app:** the agent opens a browser to a consent page (OAuth
   2.0 with PKCE); connected apps are listed, and can be disconnected, on the
   API tokens page.
@@ -215,6 +220,12 @@ for their jobs; a company's job count is the viewer's own jobs there.
 Uploaded files are private too: they're stored as
 `uploads/files/<user id>/<random id>.<ext>` and served only to their owner (or a
 superuser), as downloads, never as public media.
+
+A file records when it was added (`created_at`) and, for documents recorded with
+an application, its size in bytes (`size`). An application can link the resume
+and cover letter it was sent with (`Application.resume_file` and
+`cover_letter_file`, files of the job's owner); deleting such a file from your
+files only unlinks it.
 
 ### Styling
 
@@ -365,9 +376,9 @@ apps**.
 | --- | --- |
 | `profile:read` | `GET /me` |
 | `application-context:read` | `GET /application-context` |
-| `jobs:read` | `GET /jobs`, `GET /jobs/{id}` |
+| `jobs:read` | `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/application/documents` |
 | `jobs:create` | `POST /jobs` |
-| `jobs:update` | `PATCH /jobs/{id}` |
+| `jobs:update` | `PATCH /jobs/{id}`, `POST /jobs/{id}/application/record` |
 | `jobs:sync` | `POST /jobs/{id}/sync` |
 | `companies:read`, `companies:write` | Reading, and adding or changing, companies |
 | `skills:read`, `skills:write` | Reading, and adding or changing, skills |
@@ -391,6 +402,8 @@ scopes, and apps that register themselves can't use the API at all.
 | `POST /api/v1/jobs`                   | Add a job                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `GET`, `PATCH /api/v1/jobs/{id}`      | Read or change a job, including its status                                                                                                                                                                                                                                                                                                                                                                            |
 | `POST /api/v1/jobs/{id}/sync`         | Update a job from the posting it was imported from                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST /api/v1/jobs/{id}/application/record` | Record that you applied, after submitting the application: `resume` and `cover_letter` (each `name` and `content_base64`, a PDF of at most 5 MB; the cover letter also `text`) are saved in your files and linked to the job's application, and the job is marked applied. The same rules as the MCP server's `record_application` (see [MCP server](#mcp-server)): a closed job is a 422 |
+| `GET /api/v1/jobs/{id}/application/documents` | The documents and cover letter text recorded with the job's application; `include_content=true` adds each PDF as base64 |
 | `GET /api/v1/skills`                  | The shared skills, by name. `q` searches names and descriptions                                                                                                                                                                                                                                                                                                                                                       |
 | `POST /api/v1/skills`                 | Add a skill (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET`, `PATCH /api/v1/skills/{id}`    | Read or change (staff only) a skill                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -500,6 +513,9 @@ they create are marked `mcp`.
 | `list_jobs`                                                         | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging) |
 | `get_job`, `create_job`, `update_job`                               | Read, add or change a job (`update_job` changes only the fields given)                        |
 | `set_job_status`                                                    | Set a job's status, added to its status history                                               |
+| `record_application`                                                | After you've submitted an application: save the resume and cover letter PDFs sent (base64) and their text, link them to the job's application and mark the job applied |
+| `get_application_documents`                                         | The documents and cover letter text recorded for a job (`include_content` adds the PDFs)     |
+| `get_resume_file`                                                   | The resume PDF you last uploaded, or null                                                     |
 | `list_companies`, `get_company`                                     | The shared companies (job counts are your own jobs)                                           |
 | `create_company`, `update_company`                                  | Add or change a company: listed only to staff                                                 |
 | `list_skills`, `get_skill`                                          | The shared skills                                                                             |
@@ -508,6 +524,28 @@ they create are marked `mcp`.
 Nothing can be deleted. A failure comes back as a tool error with the API's
 message (invalid fields listed one by one, not found, staff only), so the agent
 can correct itself.
+
+`record_application` follows these rules:
+
+- It marks the job applied if it hasn't been applied to or was ignored. A job
+  further along (responded, interviewing, offer) keeps its status, and a
+  closed one is refused with nothing changed.
+- It all happens or none of it does: if anything fails, the saved PDFs are
+  deleted again and no record is changed.
+- Each PDF must start with `%PDF-` and be at most 5 MB; the cover letter text
+  at most 20,000 characters. File names are cleaned (no path separators or
+  control characters) and end in `.pdf`.
+- A document that's sent replaces the application's link to the one before,
+  which stays in your files. A document left out, or empty cover letter text,
+  keeps what was recorded before.
+- The application is the job's latest one, the one its status comes from.
+
+Requests to the MCP server can be up to 16 MB (`MAX_MCP_REQUEST_BYTES` in
+`tracker/application_documents.py`), so a call can carry both PDFs; the MCP
+SDK's default is 4 MiB. The site and the API accept request bodies of the same
+size (`DATA_UPLOAD_MAX_MEMORY_SIZE` in the settings, not Django's default 2.5
+MB), for `POST /api/v1/jobs/{id}/application/record`. A reverse proxy in front of it must allow as much (see
+`kubernetes/ingress.yaml`).
 
 ### Running it
 

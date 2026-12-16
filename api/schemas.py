@@ -14,6 +14,12 @@ from typing import Annotated, Literal
 from ninja import Schema
 from pydantic import Field
 
+from tracker.application_documents import (
+    MAX_COVER_LETTER_CHARS,
+    MAX_DOCUMENT_BASE64_CHARS,
+    MAX_NAME_LENGTH,
+)
+
 # Application.Status and Job.WorkplaceType values (tests keep these in step).
 type StatusValue = Literal[
     "applied", "responded", "interviewing", "offer", "closed", "ignored"
@@ -383,3 +389,73 @@ class JobParams(SearchParams):
     posting_url: Annotated[
         str, Field(max_length=2000, description=POSTING_URL_HELP)
     ] = ""
+
+
+# --- Application documents ----------------------------------------------------------
+
+
+class DocumentIn(Schema):
+    name: Annotated[
+        str,
+        Field(
+            max_length=MAX_NAME_LENGTH,
+            description='The file name to show, e.g. "Jane Doe - Resume.pdf".',
+        ),
+    ]
+    content_base64: Annotated[
+        str,
+        Field(
+            max_length=MAX_DOCUMENT_BASE64_CHARS,
+            description=(
+                "The PDF, base64 encoded (standard alphabet, padding allowed), "
+                + "at most 5 MB once decoded."
+            ),
+        ),
+    ]
+
+
+class CoverLetterIn(DocumentIn):
+    text: Annotated[
+        str,
+        Field(
+            max_length=MAX_COVER_LETTER_CHARS,
+            description=(
+                "The letter as plain text, saved as the application's cover "
+                + "letter. Leave it out or empty to keep the text saved before."
+            ),
+        ),
+    ] = ""
+
+
+class DocumentOut(Schema):
+    id: uuid.UUID
+    name: str
+    size: int  # bytes
+    created_at: datetime
+    # Only when asked for (get_application_documents with include_content).
+    content_base64: str | None = None
+
+
+class ApplicationRecordOut(Schema):
+    application_id: uuid.UUID
+    job_id: uuid.UUID
+    status: StatusValue
+    status_changed: bool
+    created: bool  # the job's first application was created
+    resume: DocumentOut | None
+    cover_letter: DocumentOut | None
+
+
+class ApplicationDocumentsOut(Schema):
+    application_id: uuid.UUID | None  # None: not applied yet
+    status: StatusValue | None
+    resume: DocumentOut | None
+    cover_letter: DocumentOut | None
+    cover_letter_text: str  # "" if none
+
+
+class ResumeFileOut(Schema):
+    name: str
+    uploaded_at: datetime | None
+    size: int  # bytes
+    content_base64: str

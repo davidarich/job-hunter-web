@@ -118,6 +118,40 @@
     {% endif %}
   </section>
 
+  {% if documents.resume or documents.cover_letter or documents.cover_letter_text %}
+    {# The resume and cover letter recorded with the latest application (tracker.application_documents). #}
+    <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="documents-title">
+      <h2 id="documents-title" class="text-base font-semibold text-ink">Application documents</h2>
+      <dl class="mt-4 grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-ink-faint">Resume</dt>
+          <dd class="mt-0.5">{% include "tracker/partials/application_document.html" with file=documents.resume %}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-faint">Cover letter</dt>
+          <dd class="mt-0.5">{% include "tracker/partials/application_document.html" with file=documents.cover_letter %}</dd>
+        </div>
+      </dl>
+      {% if documents.cover_letter_text %}
+        <div class="group/letter mt-5 border-t border-line pt-4">
+          <h3 class="text-xs text-ink-faint">Cover letter text</h3>
+          {% if documents.cover_letter_text|length > 600 %}
+            <p class="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-ink group-has-[details[open]]/letter:hidden">{{ documents.cover_letter_text|truncatechars:600 }}</p>
+            <details class="group mt-1.5">
+              <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-ink select-none focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                <span class="group-open:hidden">Show all</span><span class="hidden group-open:inline">Show less</span>
+                {% include "partials/icon.html" with name="chevron-down" class="size-4 text-ink-muted transition group-open:rotate-180" %}
+              </summary>
+              <p class="mt-3 text-sm leading-relaxed whitespace-pre-line text-ink">{{ documents.cover_letter_text }}</p>
+            </details>
+          {% else %}
+            <p class="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-ink">{{ documents.cover_letter_text }}</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="history-title">
     <h2 id="history-title" class="text-base font-semibold text-ink">Status history</h2>
     {% if history %}
