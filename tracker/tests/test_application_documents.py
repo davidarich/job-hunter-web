@@ -446,7 +446,12 @@ class JobPageTests(RecordTestCase):
             self.assertIn(f'href="{download}"', page)
             response = self.client.get(download)
             self.assertEqual(response.status_code, 200)
-            response.close()  # releases the file (Windows can't delete open files)
+            # Read the download to the end: that closes the file, so the temporary
+            # media folder can be deleted after the test when tests run on Windows
+            # (it won't delete an open file). Don't call response.close() instead:
+            # it sends request_finished, which closes the test's database connection
+            # on PostgreSQL (as in CI); in-memory SQLite never really closes it.
+            self.assertEqual(response.getvalue(), PDF)
         self.assertIn("I&#x27;d like the job.", page)
         self.assertNotIn("Show all", page)
 

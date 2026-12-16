@@ -312,10 +312,11 @@ class FileOwnershipTests(TestCase):
         self.client.force_login(self.alice)
         response = self.client.get(self.file.path.url)
         self.assertEqual(response.status_code, 200)
-        # Reading the file to the end also lets the test client close it
-        # (Windows won't delete an open file). Don't call response.close():
-        # it would close the database connection too, on databases that
-        # really close it (PostgreSQL).
+        # Read the download to the end: that closes the file, so the temporary
+        # media folder can be deleted after the test when tests run on Windows
+        # (it won't delete an open file). Don't call response.close() instead:
+        # it sends request_finished, which closes the test's database connection
+        # on PostgreSQL (as in CI); in-memory SQLite never really closes it.
         self.assertEqual(response.getvalue(), b"%PDF-1.4 resume")
         self.assertIn(
             'attachment; filename="Resume.pdf"', response["Content-Disposition"]
