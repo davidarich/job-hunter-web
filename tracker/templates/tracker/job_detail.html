@@ -28,10 +28,19 @@
         <p class="mt-2 text-xs text-ink-faint">Updated from the posting {{ job.source_synced_at|date:"M j, Y" }}</p>
       {% endif %}
     </div>
-    <a href="{% url 'tracker:job_edit' job.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
-      {% include "partials/icon.html" with name="pencil" %}
-      Edit job
-    </a>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if job.posting_url %}
+        <a href="{{ job.posting_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-xl border border-transparent bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas shadow-lg shadow-accent/20 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+          {% include "partials/icon.html" with name="external" %}
+          Apply
+          <span class="sr-only">(opens in a new tab)</span>
+        </a>
+      {% endif %}
+      <a href="{% url 'tracker:job_edit' job.id %}" class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+        {% include "partials/icon.html" with name="pencil" %}
+        Edit job
+      </a>
+    </div>
   </div>
 
   <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="details-title">
