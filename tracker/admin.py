@@ -22,6 +22,7 @@ from .models import (
     NavLink,
     Resume,
     Skill,
+    SkillAlias,
     WorkExperience,
 )
 
@@ -200,6 +201,12 @@ class ContextNoteAdmin(OwnedModelAdmin[ContextNote]):
     readonly_fields = ["id", "created_at", "updated_at"]
 
 
+@final
+class SkillAliasInline(admin.TabularInline[SkillAlias, Skill]):
+    model = SkillAlias
+    extra = 0
+
+
 @admin.register(Skill)
 @final
 class SkillAdmin(admin.ModelAdmin[Skill]):
@@ -207,8 +214,9 @@ class SkillAdmin(admin.ModelAdmin[Skill]):
 
     list_display = ["name", "description", "is_deleted"]
     list_filter = ["is_deleted"]
-    search_fields = ["name", "description"]
+    search_fields = ["name", "description", "aliases__alias"]
     readonly_fields = ["id", "creation_source"]
+    inlines = [SkillAliasInline]
 
 
 @admin.register(NavCategory)

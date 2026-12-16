@@ -7,6 +7,7 @@ from typing import cast
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, F, Prefetch, Q
 from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
@@ -24,7 +25,13 @@ from .application_documents import application_documents
 from .charts import build_status_chart, status_counts
 from .context_views import UNDO_KIND as CONTEXT_NOTE_UNDO_KIND
 from .context_views import restore_note
-from .forms import CompanyForm, ContactForm, SkillForm, make_job_form
+from .forms import (
+    CompanyForm,
+    ContactForm,
+    SkillAliasesForm,
+    SkillForm,
+    make_job_form,
+)
 from .jobs import (
     FINISHED_STATUSES,
     STATUS_ALL,
@@ -531,8 +538,11 @@ def skill_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     skill = get_object_or_404(active_skills(), pk=pk)
     original_name = skill.name
     form = SkillForm(request.POST or None, instance=skill)
-    if request.method == "POST" and form.is_valid():
-        _ = form.save()
+    aliases_form = SkillAliasesForm(request.POST or None, skill=skill)
+    if request.method == "POST" and form.is_valid() and aliases_form.is_valid():
+        with transaction.atomic():
+            _ = form.save()
+            aliases_form.save()
         messages.success(request, f"Saved {skill.name}.")
         return redirect("tracker:skills")
     return render(
@@ -540,6 +550,7 @@ def skill_edit(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
         "tracker/skill_form.html",
         {
             "form": form,
+            "aliases_form": aliases_form,
             "skill_name": original_name,
             "creation_source": CreationSource(skill.creation_source).label,
             "heading": f"Edit {original_name}",

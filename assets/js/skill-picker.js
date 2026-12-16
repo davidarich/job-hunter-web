@@ -13,6 +13,16 @@ function initSkillPicker(root) {
   if (!select) return;
   const label = root.querySelector("label");
   const options = Array.from(select.options);
+  // Other names of each skill (data-aliases, a JSON list), lower-cased to search.
+  const aliases = new Map(
+    options.map((option) => [
+      option,
+      JSON.parse(option.dataset.aliases || "[]").map((alias) => alias.toLowerCase()),
+    ]),
+  );
+  const aliasLabels = new Map(
+    options.map((option) => [option, JSON.parse(option.dataset.aliases || "[]")]),
+  );
   const baseId = select.id || "skills";
   let matches = [];
   let active = -1;
@@ -88,13 +98,17 @@ function initSkillPicker(root) {
   function openList() {
     const query = input.value.trim().toLowerCase();
     // Names that start with the query come first ("kub" → Kubernetes before
-    // Azure Kubernetes Service), then other matches, each alphabetically.
-    const available = options.filter(
-      (option) => !option.selected && option.text.toLowerCase().includes(query),
-    );
+    // Azure Kubernetes Service), then names that contain it, then skills only
+    // an alias matches ("k8s" → Kubernetes), each alphabetically.
+    const available = options.filter((option) => !option.selected);
+    const name = (option) => option.text.toLowerCase();
+    const byAlias = (option) => aliases.get(option).some((alias) => alias.includes(query));
     matches = [
-      ...available.filter((option) => option.text.toLowerCase().startsWith(query)),
-      ...available.filter((option) => !option.text.toLowerCase().startsWith(query)),
+      ...available.filter((option) => name(option).startsWith(query)),
+      ...available.filter(
+        (option) => !name(option).startsWith(query) && name(option).includes(query),
+      ),
+      ...available.filter((option) => !name(option).includes(query) && byAlias(option)),
     ];
     active = matches.length ? 0 : -1;
 
@@ -111,6 +125,16 @@ function initSkillPicker(root) {
           item.setAttribute("role", "option");
           item.className = "cursor-pointer px-3 py-2 text-sm text-ink-muted";
           item.textContent = option.text;
+          if (query && !option.text.toLowerCase().includes(query)) {
+            // Matched by an alias: show which.
+            const alias = aliasLabels
+              .get(option)
+              .find((label) => label.toLowerCase().includes(query));
+            const hint = document.createElement("span");
+            hint.className = "ml-2 text-ink-faint";
+            hint.textContent = `also known as ${alias}`;
+            item.append(hint);
+          }
           // Keep focus in the search box when an option is clicked.
           item.addEventListener("mousedown", (event) => event.preventDefault());
           item.addEventListener("click", () => add(option));

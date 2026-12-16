@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
-from ..models import Company, Job, Skill
+from ..models import Company, Job, Skill, SkillAlias
 from .helpers import (
     Status,
     make_job_with_status,
@@ -373,6 +373,19 @@ class JobFormSkillsTests(TestCase):
             response, f'<option value="{self.python.id}">Python</option>'
         )
         self.assertContains(response, "js/skill-picker.js")
+
+    def test_skill_options_carry_their_aliases_for_the_picker_to_search(self):
+        _ = SkillAlias.objects.create(skill=self.docker, alias="containers")
+        _ = SkillAlias.objects.create(skill=self.docker, alias="dock")
+        response = self.client.get(reverse("tracker:job_add"))
+        self.assertContains(
+            response,
+            f'<option value="{self.docker.id}"'
+            ' data-aliases="[&quot;containers&quot;, &quot;dock&quot;]">Docker</option>',
+        )
+        self.assertContains(
+            response, f'<option value="{self.python.id}">Python</option>'
+        )
 
     def test_add_form_saves_the_ticked_skills(self):
         _ = self.client.post(

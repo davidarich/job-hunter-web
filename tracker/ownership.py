@@ -29,6 +29,7 @@ from .models import (
     NavLink,
     Resume,
     Skill,
+    SkillAlias,
     SkillMatchGroup,
     SkillMatchRule,
     WorkExperience,
@@ -36,7 +37,7 @@ from .models import (
 
 # Models shared by every user, with no owner: anyone can use any of them.
 SHARED_MODELS: frozenset[type[Model]] = frozenset(
-    {Company, NavCategory, NavLink, Skill}
+    {Company, NavCategory, NavLink, Skill, SkillAlias}
 )
 
 # Soft deletes: a record is hidden when it, its job or its company is

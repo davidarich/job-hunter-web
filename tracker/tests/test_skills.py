@@ -79,7 +79,13 @@ class SkillAdminTests(TestCase):
     def test_skills_can_be_added_and_searched_in_the_admin(self):
         response = self.client.post(
             reverse("admin:tracker_skill_add"),
-            {"name": "Rust", "description": "Systems programming."},
+            {
+                "name": "Rust",
+                "description": "Systems programming.",
+                # The aliases inline's (empty) formset.
+                "aliases-TOTAL_FORMS": "0",
+                "aliases-INITIAL_FORMS": "0",
+            },
         )
         self.assertEqual(response.status_code, 302)
         page = self.client.get(reverse("admin:tracker_skill_changelist"), {"q": "rust"})

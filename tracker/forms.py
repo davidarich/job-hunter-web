@@ -1,5 +1,6 @@
 """Forms for users managing their own tracker data."""
 
+import json
 from typing import ClassVar, cast, final, override
 
 from django import forms
@@ -20,6 +21,7 @@ from .models import (
     NavLink,
     Resume,
     Skill,
+    SkillAlias,
     WorkExperience,
 )
 from .nav import is_app_url
@@ -105,6 +107,108 @@ class SkillForm(forms.ModelForm[Skill]):
         if active_skills().filter(name__iexact=name).exclude(id=skill.id).exists():
             raise ValidationError("A skill with this name already exists.")
         return name
+
+
+@final
+class SkillSelect(forms.SelectMultiple):
+    """The skills multi-select. Each option carries its skill's aliases (as
+    JSON in data-aliases) so assets/js/skill-picker.js can search them too."""
+
+    def __init__(self, attrs: dict[str, object] | None = None) -> None:
+        super().__init__(attrs)
+        self._aliases: dict[str, list[str]] = {}  # skill id → aliases, set on render
+
+    @override
+    def optgroups(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self, name: str, value: list[str], attrs: dict[str, object] | None = None
+    ):
+        aliases: dict[str, list[str]] = {}
+        for skill_id, alias in SkillAlias.objects.values_list("skill_id", "alias"):
+            aliases.setdefault(str(skill_id), []).append(alias)
+        self._aliases = aliases
+        return super().optgroups(name, value, attrs)
+
+    @override
+    def create_option(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+        name: str,
+        value: object,
+        label: object,
+        selected: bool,
+        index: int,
+        subindex: int | None = None,
+        attrs: dict[str, object] | None = None,
+    ):
+        option = super().create_option(
+            name, value, label, selected, index, subindex, attrs
+        )
+        found = self._aliases.get(str(getattr(value, "value", value)))
+        if found:
+            option["attrs"]["data-aliases"] = json.dumps(found)
+        return option
+
+
+@final
+class SkillAliasesForm(forms.Form):
+    """The aliases of a skill, one per line. Used beside SkillForm on the edit
+    page; save() makes the skill's aliases exactly these."""
+
+    aliases = forms.CharField(
+        required=False,
+        help_text="Other names for this skill, one per line, e.g. k8s for Kubernetes.",
+        widget=forms.Textarea(attrs={"rows": 4, "class": "resize-y"}),
+    )
+
+    def __init__(self, data: QueryDict | None = None, *, skill: Skill) -> None:
+        initial = {"aliases": "\n".join(skill.aliases.values_list("alias", flat=True))}
+        super().__init__(data, initial=initial)
+        self.skill = skill
+
+    def clean_aliases(self) -> list[str]:
+        """The aliases, trimmed, without blanks or repeats (ignoring case)."""
+        seen: set[str] = set()
+        aliases: list[str] = []
+        for line in cast(str, self.cleaned_data["aliases"]).splitlines():
+            alias = " ".join(line.split())
+            if not alias or alias.lower() in seen:
+                continue
+            if len(alias) > SkillAlias._meta.get_field("alias").max_length:
+                raise ValidationError(f"“{alias[:30]}…” is too long for an alias.")
+            seen.add(alias.lower())
+            aliases.append(alias)
+        for alias in aliases:
+            if (
+                SkillAlias.objects.filter(alias__iexact=alias)
+                .exclude(skill=self.skill)
+                .exists()
+            ):
+                raise ValidationError(
+                    f"“{alias}” is already an alias of another skill."
+                )
+            if (
+                active_skills()
+                .filter(name__iexact=alias)
+                .exclude(id=self.skill.id)
+                .exists()
+            ):
+                raise ValidationError(f"“{alias}” is already the name of a skill.")
+        return aliases
+
+    def save(self) -> None:
+        wanted = cast(list[str], self.cleaned_data["aliases"])
+        keep = {alias.lower() for alias in wanted}
+        for existing in self.skill.aliases.all():
+            if existing.alias.lower() not in keep:
+                _ = existing.delete()
+        have = {
+            alias.lower(): alias
+            for alias in self.skill.aliases.values_list("alias", flat=True)
+        }
+        for alias in wanted:
+            if alias.lower() not in have:
+                _ = SkillAlias.objects.create(skill=self.skill, alias=alias)
+            elif have[alias.lower()] != alias:  # only the case changed
+                _ = self.skill.aliases.filter(alias__iexact=alias).update(alias=alias)
 
 
 MAX_CSV_UPLOAD_BYTES = 1024 * 1024
@@ -260,7 +364,7 @@ class JobForm(forms.ModelForm[Job]):
             ),
             # Enhanced by assets/js/skill-picker.js into a search box with
             # removable labels; a plain multi-select without JavaScript.
-            "skills": forms.SelectMultiple(
+            "skills": SkillSelect(
                 attrs={
                     "size": 8,
                     "class": "w-full rounded-xl border border-line bg-raised px-2 py-1.5 text-sm text-ink",
@@ -439,7 +543,7 @@ class ResumeSkillsForm(forms.ModelForm[Resume]):
         fields: ClassVar[list[str]] = ["skills"]
         widgets: ClassVar[dict[str, forms.Widget]] = {
             # Enhanced by assets/js/skill-picker.js, as on the job form.
-            "skills": forms.SelectMultiple(
+            "skills": SkillSelect(
                 attrs={
                     "size": 8,
                     "class": "w-full rounded-xl border border-line bg-raised px-2 py-1.5 text-sm text-ink",

@@ -21,6 +21,7 @@
     <div class="grid gap-y-8">
       {% include "partials/form_field.html" with field=form.name %}
       {% include "partials/form_field.html" with field=form.description %}
+      {% if aliases_form %}{% include "partials/form_field.html" with field=aliases_form.aliases %}{% endif %}
     </div>
 
     <div class="mt-8 flex items-center gap-3">

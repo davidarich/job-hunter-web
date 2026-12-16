@@ -159,6 +159,37 @@ class Skill(models.Model):
         return self.name
 
 
+class SkillAlias(models.Model):
+    """Another name for a skill, e.g. "k8s" for Kubernetes.
+
+    Aliases are shared like skills. Each is unique ignoring case across all
+    skills, so an alias identifies one skill.
+    """
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    skill: models.ForeignKey[Skill] = models.ForeignKey(
+        Skill, on_delete=models.CASCADE, related_name="aliases"
+    )
+    alias: models.CharField[str] = models.CharField(max_length=100)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["alias"]
+        verbose_name_plural: ClassVar[str] = "skill aliases"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                Lower("alias"),
+                name="tracker_skillalias_alias_ci_unique",
+                violation_error_message="An alias with this name already exists.",
+            ),
+        ]
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.alias} ({self.skill})"
+
+
 class Job(models.Model):
     """A job a user tracks, at a shared company. Jobs are roots of ownership:
     applications, cover letters and status changes belong to the user who owns
