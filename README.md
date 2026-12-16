@@ -1,6 +1,6 @@
-# Application Tracker
+# Job Hunter
 
-Job application tracker written in Python using the Django framework.
+Job application tracker written in Python using the Django framework. Built using Claude Code.
 
 ## Features
 
@@ -162,14 +162,14 @@ tools and public cloud features) the first time it runs, and gives each seeded
 job a mix of them. Skills belong to no user, so they're only created once and
 `--clear` leaves them in place.
 
-| Option         | Effect                                                                                                                                                   |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--user EMAIL` | The user to add data for (optional when there's only one user)                                                                                           |
-| `--jobs N`     | Create N jobs (default 60)                                                                                                                               |
-| `--days N`     | Spread activity over the past N days (default 30)                                                                                                        |
-| `--seed N`     | Use a fixed random seed, for the same data every run                                                                                                     |
+| Option         | Effect                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--user EMAIL` | The user to add data for (optional when there's only one user)                                                                                                          |
+| `--jobs N`     | Create N jobs (default 60)                                                                                                                                              |
+| `--days N`     | Spread activity over the past N days (default 30)                                                                                                                       |
+| `--seed N`     | Use a fixed random seed, for the same data every run                                                                                                                    |
 | `--clear`      | Delete that user's contacts, jobs, applications and cover letters first; the shared companies and other users' data are kept (asks to confirm; add `--noinput` to skip) |
-| `--force`      | Run even when `DEBUG` is off (refused by default, to protect production data)                                                                            |
+| `--force`      | Run even when `DEBUG` is off (refused by default, to protect production data)                                                                                           |
 
 ### Importing companies
 
@@ -372,17 +372,17 @@ flow with PKCE as the MCP server's clients (below), sending the API's URL
 user sees those permissions on the consent page, and the app under **Connected
 apps**.
 
-| Scope | Endpoints |
-| --- | --- |
-| `profile:read` | `GET /me` |
-| `application-context:read` | `GET /application-context` |
-| `context:read`, `context:write` | Reading, and adding or changing, your context notes |
-| `jobs:read` | `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/application/documents` |
-| `jobs:create` | `POST /jobs` |
-| `jobs:update` | `PATCH /jobs/{id}`, `POST /jobs/{id}/application/record` |
-| `jobs:sync` | `POST /jobs/{id}/sync` |
-| `companies:read`, `companies:write` | Reading, and adding or changing, companies |
-| `skills:read`, `skills:write` | Reading, and adding or changing, skills |
+| Scope                               | Endpoints                                                             |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| `profile:read`                      | `GET /me`                                                             |
+| `application-context:read`          | `GET /application-context`                                            |
+| `context:read`, `context:write`     | Reading, and adding or changing, your context notes                   |
+| `jobs:read`                         | `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/application/documents` |
+| `jobs:create`                       | `POST /jobs`                                                          |
+| `jobs:update`                       | `PATCH /jobs/{id}`, `POST /jobs/{id}/application/record`              |
+| `jobs:sync`                         | `POST /jobs/{id}/sync`                                                |
+| `companies:read`, `companies:write` | Reading, and adding or changing, companies                            |
+| `skills:read`, `skills:write`       | Reading, and adding or changing, skills                               |
 
 Without a scope the answer is 403 `insufficient_scope`. Staff-only endpoints
 still need a staff user. Tokens made on the API tokens page aren't limited by
@@ -390,27 +390,27 @@ scopes, and apps that register themselves can't use the API at all.
 
 ### Endpoints
 
-| Method and path                       | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/oauth/token`            | Exchange a refresh token for an access token and a new refresh token (no access token needed)                                                                                                                                                                                                                                                                                                                         |
-| `POST /api/v1/oauth/revoke`           | End the access a token gives (RFC 7009; no access token needed)                                                                                                                                                                                                                                                                                                                                                       |
-| `GET /api/v1/me`                      | The user the access token belongs to                                                                                                                                                                                                                                                                                                                                                                                  |
-| `GET /api/v1/application-context`     | Everything AI needs to fill in job applications for you, in one response: `profile` (names, email, phone number), `resume` (summary, skills, work history, education and certifications; dates are months, `YYYY-MM`) and `context` (your notes from the Context page, oldest first). With `application_id` (one of your jobs' IDs), `job` holds that job as `GET /jobs/{id}` gives it; otherwise it's `null`                                                                                                                                 |
-| `GET /api/v1/context-notes`           | Your notes from the Context page, oldest first (not paged: a plain list). `title` gives only the notes with exactly that title (trimmed, case-sensitive) |
-| `POST /api/v1/context-notes`          | Add a context note: `title` (at most 200 characters) and `text` (at most 20,000), with the Context page's rules |
-| `GET`, `PATCH /api/v1/context-notes/{id}` | Read or change one of your context notes |
-| `GET /api/v1/companies`               | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
-| `POST /api/v1/companies`              | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `GET`, `PATCH /api/v1/companies/{id}` | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
-| `GET /api/v1/jobs`                    | Your jobs, most recently updated first. Filters: `q` (title or company), `status` (`all` by default, `open`, `none` for not applied, or a status), `company` (an ID) and `posting_url` (the same posting as this link, e.g. to check whether a posting is already saved: copies that differ only in tracking parameters, http or https, `www.`, letter case, a trailing slash, parameter order or an `#anchor` match) |
-| `POST /api/v1/jobs`                   | Add a job                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `GET`, `PATCH /api/v1/jobs/{id}`      | Read or change a job, including its status                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST /api/v1/jobs/{id}/sync`         | Update a job from the posting it was imported from                                                                                                                                                                                                                                                                                                                                                                    |
-| `POST /api/v1/jobs/{id}/application/record` | Record that you applied, after submitting the application: `resume` and `cover_letter` (each `name` and `content_base64`, a PDF of at most 5 MB; the cover letter also `text`) are saved in your files and linked to the job's application, and the job is marked applied. The same rules as the MCP server's `record_application` (see [MCP server](#mcp-server)): a closed job is a 422 |
-| `GET /api/v1/jobs/{id}/application/documents` | The documents and cover letter text recorded with the job's application; `include_content=true` adds each PDF as base64 |
-| `GET /api/v1/skills`                  | The shared skills, by name. `q` searches names and descriptions                                                                                                                                                                                                                                                                                                                                                       |
-| `POST /api/v1/skills`                 | Add a skill (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
-| `GET`, `PATCH /api/v1/skills/{id}`    | Read or change (staff only) a skill                                                                                                                                                                                                                                                                                                                                                                                   |
+| Method and path                               | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/oauth/token`                    | Exchange a refresh token for an access token and a new refresh token (no access token needed)                                                                                                                                                                                                                                                                                                                         |
+| `POST /api/v1/oauth/revoke`                   | End the access a token gives (RFC 7009; no access token needed)                                                                                                                                                                                                                                                                                                                                                       |
+| `GET /api/v1/me`                              | The user the access token belongs to                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GET /api/v1/application-context`             | Everything AI needs to fill in job applications for you, in one response: `profile` (names, email, phone number), `resume` (summary, skills, work history, education and certifications; dates are months, `YYYY-MM`) and `context` (your notes from the Context page, oldest first). With `application_id` (one of your jobs' IDs), `job` holds that job as `GET /jobs/{id}` gives it; otherwise it's `null`         |
+| `GET /api/v1/context-notes`                   | Your notes from the Context page, oldest first (not paged: a plain list). `title` gives only the notes with exactly that title (trimmed, case-sensitive)                                                                                                                                                                                                                                                              |
+| `POST /api/v1/context-notes`                  | Add a context note: `title` (at most 200 characters) and `text` (at most 20,000), with the Context page's rules                                                                                                                                                                                                                                                                                                       |
+| `GET`, `PATCH /api/v1/context-notes/{id}`     | Read or change one of your context notes                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /api/v1/companies`                       | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /api/v1/companies`                      | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                            |
+| `GET`, `PATCH /api/v1/companies/{id}`         | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                             |
+| `GET /api/v1/jobs`                            | Your jobs, most recently updated first. Filters: `q` (title or company), `status` (`all` by default, `open`, `none` for not applied, or a status), `company` (an ID) and `posting_url` (the same posting as this link, e.g. to check whether a posting is already saved: copies that differ only in tracking parameters, http or https, `www.`, letter case, a trailing slash, parameter order or an `#anchor` match) |
+| `POST /api/v1/jobs`                           | Add a job                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `GET`, `PATCH /api/v1/jobs/{id}`              | Read or change a job, including its status                                                                                                                                                                                                                                                                                                                                                                            |
+| `POST /api/v1/jobs/{id}/sync`                 | Update a job from the posting it was imported from                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST /api/v1/jobs/{id}/application/record`   | Record that you applied, after submitting the application: `resume` and `cover_letter` (each `name` and `content_base64`, a PDF of at most 5 MB; the cover letter also `text`) are saved in your files and linked to the job's application, and the job is marked applied. The same rules as the MCP server's `record_application` (see [MCP server](#mcp-server)): a closed job is a 422                             |
+| `GET /api/v1/jobs/{id}/application/documents` | The documents and cover letter text recorded with the job's application; `include_content=true` adds each PDF as base64                                                                                                                                                                                                                                                                                               |
+| `GET /api/v1/skills`                          | The shared skills, by name. `q` searches names and descriptions                                                                                                                                                                                                                                                                                                                                                       |
+| `POST /api/v1/skills`                         | Add a skill (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET`, `PATCH /api/v1/skills/{id}`            | Read or change (staff only) a skill                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Deleting isn't offered through the API yet.
 
@@ -511,21 +511,21 @@ Code or Claude Desktop. Its tools call the same code as the API, so they
 follow the same rules (validation, ownership, staff-only companies and skills) and records
 they create are marked `mcp`.
 
-| Tool                                                                | Does                                                                                          |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `get_application_context`                                           | Your profile, resume and Context notes, and a job given as `application_id`, like `GET /api/v1/application-context` |
-| `list_context_notes`                                                | Your Context notes, oldest first; `title` finds the ones with exactly that title, like `GET /api/v1/context-notes` |
-| `get_context_note`, `create_context_note`, `update_context_note`    | Read, add or change a Context note, like `GET`, `POST` and `PATCH /api/v1/context-notes` (`update_context_note` changes only the fields given) |
-| `list_jobs`                                                         | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging) |
-| `get_job`, `create_job`, `update_job`                               | Read, add or change a job (`update_job` changes only the fields given)                        |
-| `set_job_status`                                                    | Set a job's status, added to its status history                                               |
-| `record_application`                                                | After you've submitted an application: save the resume and cover letter PDFs sent (base64) and their text, link them to the job's application and mark the job applied |
-| `get_application_documents`                                         | The documents and cover letter text recorded for a job (`include_content` adds the PDFs)     |
-| `get_resume_file`                                                   | The resume PDF you last uploaded, or null                                                     |
-| `list_companies`, `get_company`                                     | The shared companies (job counts are your own jobs)                                           |
-| `create_company`, `update_company`                                  | Add or change a company: listed only to staff                                                 |
-| `list_skills`, `get_skill`                                          | The shared skills                                                                             |
-| `create_skill`, `update_skill`                                      | Add or change a skill: listed only to staff                                                   |
+| Tool                                                             | Does                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_application_context`                                        | Your profile, resume and Context notes, and a job given as `application_id`, like `GET /api/v1/application-context`                                                    |
+| `list_context_notes`                                             | Your Context notes, oldest first; `title` finds the ones with exactly that title, like `GET /api/v1/context-notes`                                                     |
+| `get_context_note`, `create_context_note`, `update_context_note` | Read, add or change a Context note, like `GET`, `POST` and `PATCH /api/v1/context-notes` (`update_context_note` changes only the fields given)                         |
+| `list_jobs`                                                      | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging)                                                                          |
+| `get_job`, `create_job`, `update_job`                            | Read, add or change a job (`update_job` changes only the fields given)                                                                                                 |
+| `set_job_status`                                                 | Set a job's status, added to its status history                                                                                                                        |
+| `record_application`                                             | After you've submitted an application: save the resume and cover letter PDFs sent (base64) and their text, link them to the job's application and mark the job applied |
+| `get_application_documents`                                      | The documents and cover letter text recorded for a job (`include_content` adds the PDFs)                                                                               |
+| `get_resume_file`                                                | The resume PDF you last uploaded, or null                                                                                                                              |
+| `list_companies`, `get_company`                                  | The shared companies (job counts are your own jobs)                                                                                                                    |
+| `create_company`, `update_company`                               | Add or change a company: listed only to staff                                                                                                                          |
+| `list_skills`, `get_skill`                                       | The shared skills                                                                                                                                                      |
+| `create_skill`, `update_skill`                                   | Add or change a skill: listed only to staff                                                                                                                            |
 
 Nothing can be deleted. A failure comes back as a tool error with the API's
 message (invalid fields listed one by one, not found, staff only), so the agent
@@ -616,14 +616,14 @@ The web app is the OAuth authorization server, as the MCP spec asks:
   `Host` other than its own or `DJANGO_ALLOWED_HOSTS`, guarding against DNS
   rebinding.
 
-| Variable                     | Default                     | Purpose                                                                                              |
-| ---------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `DJANGO_OAUTH_ISSUER`        | `http://localhost:8000`     | The web app's public origin, as clients reach it. **Set it** in production, with https               |
-| `DJANGO_MCP_RESOURCE_URL`    | `http://localhost:8002/mcp` | The MCP server's public URL, ending in its path. **Set it** in production, with https                |
-| `DJANGO_MCP_ALLOWED_ORIGINS` | none                        | Comma-separated browser origins allowed to call the MCP server (web-based clients only)              |
-| `DJANGO_TRUSTED_PROXY_COUNT` | `0`                         | Reverse proxies in front of the app, so rate limits read the client's address from `X-Forwarded-For` |
-| `DJANGO_BEHIND_HTTPS_PROXY`  | `0`                         | `1` behind a proxy that terminates HTTPS: trusts its `X-Forwarded-Proto` and sends cookies over HTTPS only |
-| `DJANGO_SESSION_COOKIE_DOMAIN` | none (this host only)     | Also send the login cookie to every host under this domain, e.g. `home.example.com`, so another app there can use the login. See below |
+| Variable                       | Default                     | Purpose                                                                                                                                |
+| ------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `DJANGO_OAUTH_ISSUER`          | `http://localhost:8000`     | The web app's public origin, as clients reach it. **Set it** in production, with https                                                 |
+| `DJANGO_MCP_RESOURCE_URL`      | `http://localhost:8002/mcp` | The MCP server's public URL, ending in its path. **Set it** in production, with https                                                  |
+| `DJANGO_MCP_ALLOWED_ORIGINS`   | none                        | Comma-separated browser origins allowed to call the MCP server (web-based clients only)                                                |
+| `DJANGO_TRUSTED_PROXY_COUNT`   | `0`                         | Reverse proxies in front of the app, so rate limits read the client's address from `X-Forwarded-For`                                   |
+| `DJANGO_BEHIND_HTTPS_PROXY`    | `0`                         | `1` behind a proxy that terminates HTTPS: trusts its `X-Forwarded-Proto` and sends cookies over HTTPS only                             |
+| `DJANGO_SESSION_COOKIE_DOMAIN` | none (this host only)       | Also send the login cookie to every host under this domain, e.g. `home.example.com`, so another app there can use the login. See below |
 
 By default the login cookie goes only to the host the site is served from. Setting
 `DJANGO_SESSION_COOKIE_DOMAIN` shares it with every host under that domain, and any of
