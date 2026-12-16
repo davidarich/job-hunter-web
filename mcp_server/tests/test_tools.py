@@ -9,11 +9,20 @@ from mcp.client.client import ConnectMode
 from mcp_types import Tool
 
 from accounts.models import User
-from tracker.models import Application, ApplicationStatusChange, Company, Job, Skill
+from tracker.models import (
+    Application,
+    ApplicationStatusChange,
+    Company,
+    ContextNote,
+    Job,
+    Resume,
+    Skill,
+)
 
 from .helpers import Json, McpTestCase, items, names
 
 ALL_TOOLS = {
+    "get_application_context",
     "list_jobs",
     "get_job",
     "create_job",
@@ -291,6 +300,37 @@ class SkillToolTests(McpTestCase):
         )
         self.assertEqual(changed["name"], "Python 3")
         self.assertEqual(changed["description"], "A language")
+
+
+class ApplicationContextToolTests(McpTestCase):
+    def test_the_users_profile_resume_and_context(self):
+        _ = Resume.objects.create(user_owner=self.user, summary="Backend engineer.")
+        _ = ContextNote.objects.create(
+            user_owner=self.user, title="Work authorization", text="US citizen."
+        )
+        other = User.objects.create_user("someone@example.com", "x")
+        _ = ContextNote.objects.create(user_owner=other, title="Secret", text="x")
+
+        got = self.ok("get_application_context")
+        self.assertEqual(cast(Json, got["profile"])["email"], self.user.email)
+        self.assertEqual(cast(Json, got["resume"])["summary"], "Backend engineer.")
+        notes = cast(list[Json], got["context"])
+        self.assertEqual(
+            [(note["title"], note["text"]) for note in notes],
+            [("Work authorization", "US citizen.")],
+        )
+        self.assertIsNone(got["job"])
+
+    def test_application_id_adds_one_of_the_users_jobs(self):
+        company = Company.objects.create(name="Acme")
+        job = Job.objects.create(user_owner=self.user, company=company, title="Lead")
+        got = self.ok("get_application_context", application_id=str(job.id))
+        self.assertEqual(cast(Json, got["job"])["title"], "Lead")
+
+        other = User.objects.create_user("someone@example.com", "x")
+        theirs = Job.objects.create(user_owner=other, company=company, title="X")
+        message = self.error("get_application_context", application_id=str(theirs.id))
+        self.assertIn("No job with this ID.", message)
 
 
 class ModernProtocolTests(McpTestCase):

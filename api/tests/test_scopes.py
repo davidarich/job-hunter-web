@@ -41,6 +41,7 @@ class ScopeTests(ApiTestCase):
         company, skill, job = self.company.id, self.skill.id, self.job.id
         return [
             ("GET", "me", "profile:read"),
+            ("GET", "application-context", "application-context:read"),
             ("GET", "jobs", "jobs:read"),
             ("GET", f"jobs/{job}", "jobs:read"),
             ("POST", "jobs", "jobs:create"),

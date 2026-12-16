@@ -125,6 +125,7 @@ class DocsTests(ApiTestCase):
         self.assertEqual(
             sorted(paths),
             [
+                "/api/v1/application-context",
                 "/api/v1/companies",
                 "/api/v1/companies/{company_id}",
                 "/api/v1/jobs",

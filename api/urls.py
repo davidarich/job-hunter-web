@@ -13,10 +13,11 @@ from ninja.errors import AuthenticationError, ValidationError
 
 from .auth import InsufficientScope, TokenAuth, refusal
 from .errors import INVALID_FIELDS, FieldErrors, schema_errors
-from .routers import companies, jobs, me, oauth, skills
+from .routers import application_context, companies, jobs, me, oauth, skills
 
 DESCRIPTION = (
-    "Add and change your jobs, companies and skills.\n\n"
+    "Add and change your jobs, companies and skills, and read what AI needs "
+    + "to fill in job applications for you (`GET /application-context`).\n\n"
     + "**Authentication is OAuth 2.0** (the refresh token grant). Create a "
     + "refresh token on your API tokens page, then exchange it at "
     + "`POST /api/v1/oauth/token` for an access token, which lasts 15 minutes, "
@@ -39,6 +40,7 @@ api.add_router("/companies", companies.router)
 api.add_router("/jobs", jobs.router)
 api.add_router("/me", me.router)
 api.add_router("/skills", skills.router)
+api.add_router("/application-context", application_context.router)
 
 
 @api.exception_handler(AuthenticationError)

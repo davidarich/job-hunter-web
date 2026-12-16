@@ -34,8 +34,10 @@ from starlette.types import ASGIApp
 from accounts.models import User
 from api.errors import INVALID_FIELDS, FieldErrors
 from api.schemas import (
+    APPLICATION_ID_HELP,
     MAX_PAGE_SIZE,
     POSTING_URL_HELP,
+    ApplicationContextOut,
     CompanyIn,
     CompanyOut,
     CompanyPatch,
@@ -52,6 +54,7 @@ from api.schemas import (
     StatusValue,
 )
 from api.services import companies, jobs, skills
+from api.services.application_context import application_context
 from tracker.models import CreationSource
 
 from .auth import (
@@ -75,6 +78,10 @@ interested in or applied to (with an application status), the companies
 behind them (a shared list of companies), and a shared list of skills that
 jobs ask for.
 
+- Before filling in a job application or writing answers to its questions
+  for the person, call get_application_context: it has their profile,
+  resume and the notes they wrote for you to consider. Give the job's ID as
+  application_id to get the job's details with them.
 - Before adding a job from a posting link, call list_jobs with posting_url
   to check it isn't saved already.
 - A job's company can be given by name (company_name): it's matched to an
@@ -166,6 +173,25 @@ def add_tools(server: MCPServer[None]) -> None:
             return fn
 
         return register
+
+    # --- Application context ---------------------------------------------------------
+
+    @tool(READ_ONLY, "Get application context")
+    async def get_application_context(
+        application_id: Annotated[
+            uuid.UUID | None, Field(description=APPLICATION_ID_HELP)
+        ] = None,
+    ) -> ApplicationContextOut:
+        """Everything needed to fill in job applications and write answers to
+        their questions for the user: their profile (names, email, phone
+        number), their resume (summary, skills, work history, education and
+        certifications; dates are months, as YYYY-MM) and `context`, notes
+        they wrote for you to consider (such as work authorization, salary
+        expectations or what to stress). Follow the context notes.
+
+        Give `application_id`, the ID of the user's job being applied to,
+        to get that job's details as `job` too."""
+        return await as_user(lambda user: application_context(user, application_id))
 
     # --- Jobs ----------------------------------------------------------------------
 

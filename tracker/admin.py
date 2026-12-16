@@ -13,6 +13,7 @@ from .models import (
     Certification,
     Company,
     Contact,
+    ContextNote,
     CoverLetter,
     Education,
     File,
@@ -188,6 +189,15 @@ class CertificationAdmin(OwnedModelAdmin[Certification]):
     list_filter = ["is_deleted"]
     search_fields = ["name", "issuer"]
     readonly_fields = ["id"]
+
+
+@admin.register(ContextNote)
+@final
+class ContextNoteAdmin(OwnedModelAdmin[ContextNote]):
+    list_display = ["title", "updated_at", "is_deleted"]
+    list_filter = ["is_deleted"]
+    search_fields = ["title", "text"]
+    readonly_fields = ["id", "created_at", "updated_at"]
 
 
 @admin.register(Skill)

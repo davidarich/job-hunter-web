@@ -12,6 +12,7 @@ from .models import (
     Certification,
     Company,
     Contact,
+    ContextNote,
     Education,
     Job,
     NavCategory,
@@ -567,3 +568,22 @@ class CertificationForm(forms.ModelForm[Certification]):
 
 
 type ResumeEntryForm = WorkExperienceForm | EducationForm | CertificationForm
+
+
+@final
+class ContextNoteForm(forms.ModelForm[ContextNote]):
+    """A note of the user's application context, for AI writing their answers."""
+
+    @final
+    class Meta:
+        model = ContextNote
+        fields: ClassVar[list[str]] = ["title", "text"]
+        labels: ClassVar[dict[str, str]] = {"text": "Context"}
+        help_texts: ClassVar[dict[str, str]] = {
+            "title": "What it's about, for example Work authorization or Salary expectations.",
+            "text": "What AI should know or keep in mind when it answers application questions for you.",
+        }
+        widgets: ClassVar[dict[str, forms.Widget]] = {
+            "title": forms.TextInput(attrs={"autofocus": True}),
+            "text": textarea(8),
+        }

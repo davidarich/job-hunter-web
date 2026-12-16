@@ -5,6 +5,7 @@ from django.views.generic import RedirectView
 from accounts.forms import EmailAuthenticationForm
 
 from . import (
+    context_views,
     csv_import_views,
     nav_views,
     resume_import_views,
@@ -56,6 +57,23 @@ urlpatterns = [
         "resume/<slug:section>/<uuid:pk>/restore/",
         resume_views.resume_entry_restore,
         name="resume_entry_restore",
+    ),
+    path("context/", context_views.context, name="context"),
+    path("context/new/", context_views.context_note_add, name="context_note_add"),
+    path(
+        "context/<uuid:pk>/edit/",
+        context_views.context_note_edit,
+        name="context_note_edit",
+    ),
+    path(
+        "context/<uuid:pk>/delete/",
+        context_views.context_note_delete,
+        name="context_note_delete",
+    ),
+    path(
+        "context/<uuid:pk>/restore/",
+        context_views.context_note_restore,
+        name="context_note_restore",
     ),
     path("skills/", views.skills, name="skills"),
     path("skills/new/", views.skill_add, name="skill_add"),

@@ -20,6 +20,7 @@ from .models import (
     Certification,
     Company,
     Contact,
+    ContextNote,
     CoverLetter,
     Education,
     File,
@@ -47,6 +48,7 @@ ACTIVE_FILTERS: dict[type[Model], dict[str, bool]] = {
     WorkExperience: {"is_deleted": False},
     Education: {"is_deleted": False},
     Certification: {"is_deleted": False},
+    ContextNote: {"is_deleted": False},
     Contact: {"company__is_deleted": False},
     Job: {"is_deleted": False, "company__is_deleted": False},
     Application: {"job__is_deleted": False, "job__company__is_deleted": False},
@@ -69,6 +71,7 @@ OWNER_PATHS: dict[type[Model], str] = {
     WorkExperience: "user_owner",
     Education: "user_owner",
     Certification: "user_owner",
+    ContextNote: "user_owner",
     Contact: "user_owner",
     Job: "user_owner",
     Application: "job__user_owner",
@@ -186,6 +189,20 @@ def deleted_education_for(user: User) -> QuerySet[Education]:
 def deleted_certifications_for(user: User) -> QuerySet[Certification]:
     return Certification.objects.filter(
         **{OWNER_PATHS[Certification]: user}, is_deleted=True
+    )
+
+
+def context_notes_for(user: User) -> QuerySet[ContextNote]:
+    """`user`'s application context notes, oldest first."""
+    return ContextNote.objects.filter(
+        **{OWNER_PATHS[ContextNote]: user}, **ACTIVE_FILTERS[ContextNote]
+    )
+
+
+def deleted_context_notes_for(user: User) -> QuerySet[ContextNote]:
+    """`user`'s soft-deleted context notes (for Recently deleted and restoring)."""
+    return ContextNote.objects.filter(
+        **{OWNER_PATHS[ContextNote]: user}, is_deleted=True
     )
 
 

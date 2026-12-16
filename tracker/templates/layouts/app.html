@@ -44,6 +44,13 @@
           <span class="sr-only sm:not-sr-only">Resume</span>
           {% if url_name == 'resume' or url_name == 'resume_entry_add' or url_name == 'resume_entry_edit' or url_name == 'resume_import' or url_name == 'resume_import_review' %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
         </a>
+        <a href="{% url 'tracker:context' %}"
+           {% if url_name == "context" %}aria-current="page"{% endif %}
+           class="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {% if url_name == 'context' or url_name == 'context_note_add' or url_name == 'context_note_edit' %}bg-linear-to-r from-white/12 to-white/3 text-ink ring-1 ring-white/6{% else %}text-ink-muted hover:bg-white/5 hover:text-ink{% endif %}">
+          {% include "partials/icon.html" with name="sparkles" %}
+          <span class="sr-only sm:not-sr-only">Context</span>
+          {% if url_name == 'context' or url_name == 'context_note_add' or url_name == 'context_note_edit' %}<span class="absolute right-3 hidden h-4 w-0.5 rounded-full bg-ink lg:block"></span>{% endif %}
+        </a>
       </div>
 
       {# Staff-managed links (tracker/nav.py). Their names always show: the icons are all alike. #}

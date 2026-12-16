@@ -5,7 +5,7 @@
 
 {% block content %}
 <h1 class="text-2xl font-semibold tracking-tight">Recently deleted</h1>
-<p class="mt-1 text-sm text-ink-muted">Deleted jobs and resume entries are hidden everywhere else. Restore them here.</p>
+<p class="mt-1 text-sm text-ink-muted">Deleted jobs, resume entries and context notes are hidden everywhere else. Restore them here.</p>
 
 <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="deleted-jobs-title">
   <div class="flex items-baseline justify-between gap-2">
@@ -103,6 +103,52 @@
     </div>
   {% else %}
     <p class="mt-4 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No deleted resume entries.</p>
+  {% endif %}
+</section>
+
+<section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="deleted-context-title">
+  <div class="flex items-baseline justify-between gap-2">
+    <h2 id="deleted-context-title" class="text-base font-semibold text-ink">Context notes</h2>
+    {% if context_note_count %}<p class="text-xs text-ink-faint">{{ context_note_count }} deleted{% if context_note_count > limit %}, showing the {{ limit }} most recent{% endif %}</p>{% endif %}
+  </div>
+  {% if context_notes %}
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-line text-xs text-ink-faint">
+            <th scope="col" class="py-2.5 pr-4 font-medium">Note</th>
+            <th scope="col" class="py-2.5 pr-4 text-right font-medium max-sm:hidden">Deleted</th>
+            <th scope="col" class="py-2.5 text-right font-medium"><span class="sr-only">Restore</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for note in context_notes %}
+            <tr class="border-b border-line/60 last:border-0">
+              <td class="py-3 pr-4">
+                <span class="font-medium text-ink">{{ note.title }}</span>
+                <p class="mt-0.5 line-clamp-1 text-xs text-ink-faint">{{ note.text }}</p>
+              </td>
+              <td class="py-3 pr-4 text-right whitespace-nowrap text-ink-faint tabular-nums max-sm:hidden">
+                {% if note.deleted_at %}<time datetime="{{ note.deleted_at|date:'c' }}">{{ note.deleted_at|date:"M j, Y" }}</time>{% else %}—{% endif %}
+              </td>
+              <td class="py-3">
+                <div class="flex justify-end">
+                  <form method="post" action="{% url 'tracker:context_note_restore' note.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none" aria-label="Restore {{ note.title }}">
+                      {% include "partials/icon.html" with name="restore" class="size-3.5" %}
+                      Restore
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="mt-4 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No deleted context notes.</p>
   {% endif %}
 </section>
 {% endblock %}

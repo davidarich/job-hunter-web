@@ -1,0 +1,45 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Context · Job Tracker{% endblock %}
+{% block breadcrumb %}Context{% endblock %}
+
+{% block content %}
+{% comment %}
+  The user's application context notes (tracker/context_views.py): what AI
+  should consider when it answers application questions for them. Each note
+  opens its own edit page.
+{% endcomment %}
+<div class="max-w-4xl">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">Context</h1>
+      <p class="mt-1 max-w-2xl text-sm text-ink-muted">What AI should know when it fills in applications and writes answers for you, beyond your profile and resume: work authorization, salary expectations, notice period, things to stress or avoid.</p>
+    </div>
+    <a href="{% url 'tracker:context_note_add' %}" class="inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-accent to-accent-2 px-3.5 py-2 text-sm font-semibold text-canvas transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none">
+      {% include "partials/icon.html" with name="plus" %}
+      Add context
+    </a>
+  </div>
+
+  <section class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" aria-labelledby="notes-title">
+    <h2 id="notes-title" class="sr-only">Context notes</h2>
+    {% if notes %}
+      <ol class="divide-y divide-line">
+        {% for note in notes %}
+          <li id="note-{{ note.id }}" class="scroll-mt-6 py-4 first:pt-0 last:pb-0">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h3 class="text-sm font-semibold text-ink">
+                <a href="{% url 'tracker:context_note_edit' note.id %}" class="underline-offset-2 hover:underline focus-visible:underline">{{ note.title }}</a>
+              </h3>
+              <p class="text-xs text-ink-faint">Updated <time datetime="{{ note.updated_at|date:'c' }}">{{ note.updated_at|date:"M j, Y" }}</time></p>
+            </div>
+            <p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-ink-muted">{{ note.text }}</p>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-ink-faint">No context yet. Add notes for AI to consider when it answers application questions for you.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

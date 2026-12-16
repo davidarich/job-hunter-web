@@ -68,6 +68,10 @@ Job application tracker written in Python using the Django framework.
   two-column layouts. Everything is shown on a review page to correct before
   anything is added. The uploaded PDF is kept with your resume, so you can
   download it later.
+- **Context page:** titled notes for AI to consider when it fills in
+  applications and writes answers for you, such as work authorization, salary
+  expectations or what to stress. The API's `GET /application-context` gives
+  them out with your profile and resume in one response.
 
 ### Data and accounts
 
@@ -360,6 +364,7 @@ apps**.
 | Scope | Endpoints |
 | --- | --- |
 | `profile:read` | `GET /me` |
+| `application-context:read` | `GET /application-context` |
 | `jobs:read` | `GET /jobs`, `GET /jobs/{id}` |
 | `jobs:create` | `POST /jobs` |
 | `jobs:update` | `PATCH /jobs/{id}` |
@@ -378,6 +383,7 @@ scopes, and apps that register themselves can't use the API at all.
 | `POST /api/v1/oauth/token`            | Exchange a refresh token for an access token and a new refresh token (no access token needed)                                                                                                                                                                                                                                                                                                                         |
 | `POST /api/v1/oauth/revoke`           | End the access a token gives (RFC 7009; no access token needed)                                                                                                                                                                                                                                                                                                                                                       |
 | `GET /api/v1/me`                      | The user the access token belongs to                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GET /api/v1/application-context`     | Everything AI needs to fill in job applications for you, in one response: `profile` (names, email, phone number), `resume` (summary, skills, work history, education and certifications; dates are months, `YYYY-MM`) and `context` (your notes from the Context page, oldest first). With `application_id` (one of your jobs' IDs), `job` holds that job as `GET /jobs/{id}` gives it; otherwise it's `null`                                                                                                                                 |
 | `GET /api/v1/companies`               | The shared companies, by name. `q` searches names                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /api/v1/companies`              | Add a company (staff only)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET`, `PATCH /api/v1/companies/{id}` | Read a company, or change it (staff only)                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -482,7 +488,7 @@ and API move to separate machines, switch both to PostgreSQL (see
 ## MCP server
 
 The MCP server (the `mcp_server` app) lets AI agents work with your jobs,
-companies and skills: anything that speaks the
+companies and skills, and read what they need to fill in applications for you: anything that speaks the
 [Model Context Protocol](https://modelcontextprotocol.io/), such as Claude
 Code or Claude Desktop. Its tools call the same code as the API, so they
 follow the same rules (validation, ownership, staff-only companies and skills) and records
@@ -490,6 +496,7 @@ they create are marked `mcp`.
 
 | Tool                                                                | Does                                                                                          |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `get_application_context`                                           | Your profile, resume and Context notes, and a job given as `application_id`, like `GET /api/v1/application-context` |
 | `list_jobs`                                                         | Your jobs, filtered like `GET /api/v1/jobs` (`q`, `status`, `company`, `posting_url`, paging) |
 | `get_job`, `create_job`, `update_job`                               | Read, add or change a job (`update_job` changes only the fields given)                        |
 | `set_job_status`                                                    | Set a job's status, added to its status history                                               |

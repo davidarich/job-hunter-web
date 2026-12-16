@@ -21,6 +21,8 @@ from accounts.models import User
 
 from .advanced_search import search_context
 from .charts import build_status_chart, status_counts
+from .context_views import UNDO_KIND as CONTEXT_NOTE_UNDO_KIND
+from .context_views import restore_note
 from .forms import CompanyForm, ContactForm, SkillForm, make_job_form
 from .jobs import (
     FINISHED_STATUSES,
@@ -60,6 +62,7 @@ from .ownership import (
     active_skills,
     contacts_for,
     deleted_companies,
+    deleted_context_notes_for,
     deleted_jobs_for,
     deleted_nav_categories,
     deleted_nav_links,
@@ -591,6 +594,7 @@ def skill_delete(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 UNDO_LISTS = {
     "company": "tracker:companies",
+    CONTEXT_NOTE_UNDO_KIND: "tracker:context",
     "job": "tracker:jobs",
     "nav_category": "tracker:nav_categories",
     "nav_link": "tracker:nav_links",
@@ -621,6 +625,8 @@ def undo_delete(request: HttpRequest) -> HttpResponse:
         error = restore_entry(user, resume_section, record_id)
     elif kind == "job":
         error = restore_job(user, record_id)
+    elif kind == CONTEXT_NOTE_UNDO_KIND:
+        error = restore_note(user, record_id)
     elif kind == "company":
         _ = require_staff(request)
         error = restore_company(record_id)
@@ -677,8 +683,8 @@ def restore_skill(record_id: uuid.UUID) -> str | None:
     return None
 
 
-# Recently deleted: the user's soft-deleted jobs and resume entries, newest
-# first, each with a Restore button.
+# Recently deleted: the user's soft-deleted jobs, resume entries and context
+# notes, newest first, each with a Restore button.
 
 RECENTLY_DELETED_LIMIT = 100
 
@@ -689,6 +695,7 @@ def recently_deleted(request: HttpRequest) -> HttpResponse:
     newest_first = (F("deleted_at").desc(nulls_last=True), F("id").asc())
     jobs = deleted_jobs_for(user).select_related("company").order_by(*newest_first)
     resume_entries = deleted_entries(user)
+    context_notes = deleted_context_notes_for(user).order_by(*newest_first)
     return render(
         request,
         "tracker/recently_deleted.html",
@@ -697,6 +704,8 @@ def recently_deleted(request: HttpRequest) -> HttpResponse:
             "job_count": jobs.count(),
             "resume_entries": resume_entries[:RECENTLY_DELETED_LIMIT],
             "resume_entry_count": len(resume_entries),
+            "context_notes": context_notes[:RECENTLY_DELETED_LIMIT],
+            "context_note_count": context_notes.count(),
             "limit": RECENTLY_DELETED_LIMIT,
         },
     )

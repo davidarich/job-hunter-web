@@ -278,6 +278,96 @@ class MeOut(Schema):
     name: str
 
 
+# --- Application context -----------------------------------------------------------
+# Everything an AI needs to fill in a job application and answer its questions
+# for the user, in one response. Resume dates are months ("2024-03"): the
+# resume records them only to the month.
+
+MONTH_HELP = "A month, as YYYY-MM."
+type Month = Annotated[str, Field(description=MONTH_HELP)]
+
+
+class ProfileOut(Schema):
+    first_name: str
+    middle_name: str
+    last_name: str
+    preferred_name: str
+    full_name: str  # first, middle and last name
+    display_name: str  # e.g. "Bill J. Smith"
+    email: str
+    phone_number: str
+
+
+class WorkExperienceOut(Schema):
+    title: str
+    employer: str  # empty for a career break, such as a sabbatical
+    location: str
+    start_date: Month
+    end_date: Month | None  # None: they still work there
+    is_current: bool
+    description: str
+
+
+class EducationOut(Schema):
+    institution: str
+    degree: str
+    field_of_study: str
+    start_date: Month | None
+    end_date: Month | None  # when they finished, or expect to if in_progress
+    in_progress: bool
+    description: str
+
+
+class CertificationOut(Schema):
+    name: str
+    issuer: str
+    issued_on: Month | None  # when expected, if in_progress
+    expires_on: Month | None
+    in_progress: bool
+    credential_id: str
+    credential_url: str
+
+
+class ResumeOut(Schema):
+    summary: str
+    skills: list[SkillRef]
+    work_history: list[
+        WorkExperienceOut
+    ]  # current positions first, then the most recent
+    education: list[EducationOut]  # most recent first
+    certifications: list[CertificationOut]  # most recent first
+    updated_at: datetime | None  # the summary or skills; None if never saved
+
+
+class ContextNoteOut(Schema):
+    id: uuid.UUID
+    title: str
+    text: str
+    updated_at: datetime
+
+
+APPLICATION_ID_HELP = (
+    "The ID of one of your jobs (see the jobs list), such as the one you're "
+    + "applying to: its details come back as `job`. Leave it out for no job."
+)
+
+
+class ApplicationContextParams(Schema):
+    application_id: uuid.UUID | None = Field(
+        default=None, description=APPLICATION_ID_HELP
+    )
+
+
+class ApplicationContextOut(Schema):
+    profile: ProfileOut
+    resume: ResumeOut
+    # Notes the user wrote for AI to consider when it answers application
+    # questions for them (the Context page), oldest first.
+    context: list[ContextNoteOut]
+    # The job given as application_id, else None.
+    job: JobOut | None
+
+
 POSTING_URL_HELP = (
     "Only jobs with this posting link. Copies of a link that differ only in "
     + "tracking parameters (utm_source and the like), http or https, www., "

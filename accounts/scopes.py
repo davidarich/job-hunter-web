@@ -7,6 +7,10 @@ the API tokens page aren't limited by scopes.
 
 SCOPES: dict[str, str] = {
     "profile:read": "see your name and email address",
+    "application-context:read": (
+        "see your profile, resume and application context, to fill in and "
+        "answer job applications for you"
+    ),
     "jobs:read": "see your jobs",
     "jobs:create": "add jobs",
     "jobs:update": "change your jobs, including their status",

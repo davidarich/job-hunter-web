@@ -606,6 +606,43 @@ class Certification(ResumeEntry):
         return self.name
 
 
+# --- Application context -----------------------------------------------------------
+# Notes a user writes for AI to consider when it fills in application questions
+# and writes answers for them (e.g. work authorization, salary expectations,
+# what they want to stress). Given out, with the profile and resume, by the
+# API's /application-context endpoint.
+
+
+class ContextNote(models.Model):
+    """One titled note of a user's application context."""
+
+    id: models.UUIDField[uuid.UUID] = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    user_owner: models.ForeignKey[User] = models.ForeignKey(
+        USER_MODEL, on_delete=models.CASCADE, related_name="context_notes"
+    )
+    title: models.CharField[str] = models.CharField(max_length=200)
+    text: models.TextField[str] = models.TextField()
+    created_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now_add=True)
+    updated_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now=True)
+    # Soft delete: hidden everywhere in the app (still visible in the admin).
+    is_deleted: models.BooleanField[bool] = models.BooleanField(
+        default=False, db_index=True
+    )
+    # When it was soft-deleted (for the Recently deleted page); cleared on restore.
+    deleted_at: models.DateTimeField[datetime | None] = models.DateTimeField(
+        null=True, blank=True
+    )
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["created_at", "id"]
+
+    @override
+    def __str__(self) -> str:
+        return self.title
+
+
 class NavCategory(models.Model):
     """A subheading in the side panel that NavLinks are listed under. Shared by
     all users and managed by staff only."""
