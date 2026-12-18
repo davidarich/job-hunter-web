@@ -195,8 +195,20 @@ class CertificationAdmin(OwnedModelAdmin[Certification]):
 @admin.register(ContextNote)
 @final
 class ContextNoteAdmin(OwnedModelAdmin[ContextNote]):
-    list_display = ["title", "updated_at", "is_deleted"]
-    list_filter = ["is_deleted"]
+    list_display = [
+        "title",
+        "use_for_application",
+        "use_for_resume",
+        "use_for_cover_letter",
+        "updated_at",
+        "is_deleted",
+    ]
+    list_filter = [
+        "use_for_application",
+        "use_for_resume",
+        "use_for_cover_letter",
+        "is_deleted",
+    ]
     search_fields = ["title", "text"]
     readonly_fields = ["id", "created_at", "updated_at"]
 

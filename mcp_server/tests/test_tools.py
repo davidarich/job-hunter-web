@@ -354,6 +354,34 @@ class ApplicationContextToolTests(McpTestCase):
         )
         self.assertIsNone(got["job"])
 
+    def test_purpose_gives_only_the_notes_for_it(self):
+        _ = ContextNote.objects.create(
+            user_owner=self.user, title="Work authorization", text="US citizen."
+        )
+        _ = ContextNote.objects.create(
+            user_owner=self.user,
+            title="Resume Notes",
+            text="One page.",
+            use_for_application=False,
+            use_for_cover_letter=False,
+        )
+        cases = {
+            "application": ["Work authorization"],
+            "resume": ["Work authorization", "Resume Notes"],
+            "cover_letter": ["Work authorization"],
+        }
+        for purpose, titles in cases.items():
+            with self.subTest(purpose=purpose):
+                got = self.ok("get_application_context", purpose=purpose)
+                notes = cast(list[Json], got["context"])
+                self.assertEqual([note["title"] for note in notes], titles)
+                self.assertEqual(got["purpose"], purpose)
+        all_notes = cast(list[Json], self.ok("get_application_context")["context"])
+        self.assertEqual(len(all_notes), 2)
+
+        message = self.error("get_application_context", purpose="email")
+        self.assertIn("purpose", message)
+
     def test_application_id_adds_one_of_the_users_jobs(self):
         company = Company.objects.create(name="Acme")
         job = Job.objects.create(user_owner=self.user, company=company, title="Lead")
@@ -396,6 +424,21 @@ class ContextNoteToolTests(McpTestCase):
         self.assertEqual(notes[0]["id"], str(first.id))
         self.assertEqual(notes[0]["text"], "One page.")
         self.assertIn("updated_at", notes[0])
+        self.assertTrue(notes[0]["use_for_resume"])
+
+    def test_the_purpose_filter(self):
+        everything = self.note("Salary")
+        resume = self.note(
+            "Resume Notes", use_for_application=False, use_for_cover_letter=False
+        )
+        self.assertEqual(
+            [note["id"] for note in self.listed(purpose="resume")],
+            [str(everything.id), str(resume.id)],
+        )
+        self.assertEqual(
+            [note["id"] for note in self.listed(purpose="application")],
+            [str(everything.id)],
+        )
 
     def test_the_title_filter_is_exact(self):
         wanted = self.note("Resume Notes")
@@ -435,6 +478,31 @@ class ContextNoteToolTests(McpTestCase):
             [(note["title"], note["text"]) for note in context],
             [("Resume Notes", "Keep it to one page.")],
         )
+
+    def test_create_a_note_for_one_document(self):
+        created = self.ok(
+            "create_context_note",
+            note={
+                "title": "Cover Letter Notes",
+                "text": "Mention relocation.",
+                "use_for_application": False,
+                "use_for_resume": False,
+            },
+        )
+        saved = ContextNote.objects.get(id=cast(str, created["id"]))
+        self.assertEqual(
+            (
+                saved.use_for_application,
+                saved.use_for_resume,
+                saved.use_for_cover_letter,
+            ),
+            (False, False, True),
+        )
+        context = cast(
+            list[Json],
+            self.ok("get_application_context", purpose="application")["context"],
+        )
+        self.assertEqual(context, [])
 
     def test_invalid_notes_are_refused_with_the_forms_messages(self):
         message = self.error("create_context_note", note={"title": " ", "text": ""})
@@ -480,6 +548,24 @@ class ContextNoteToolTests(McpTestCase):
             "update_context_note", note_id=str(note.id), changes={"text": ""}
         )
         self.assertIn("- text: This field is required.", message)
+
+    def test_update_the_flags(self):
+        note = self.note("Resume Notes", "One page.")
+        changed = self.ok(
+            "update_context_note",
+            note_id=str(note.id),
+            changes={"use_for_application": False, "use_for_cover_letter": False},
+        )
+        self.assertEqual(
+            (
+                changed["use_for_application"],
+                changed["use_for_resume"],
+                changed["use_for_cover_letter"],
+            ),
+            (False, True, False),
+        )
+        note.refresh_from_db()
+        self.assertEqual(note.text, "One page.")
 
     def test_other_users_and_deleted_notes_are_not_found(self):
         theirs = ContextNote.objects.create(

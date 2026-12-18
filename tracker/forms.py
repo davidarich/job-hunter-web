@@ -687,7 +687,8 @@ MAX_CONTEXT_NOTE_CHARS = 20_000
 
 @final
 class ContextNoteForm(forms.ModelForm[ContextNote]):
-    """A note of the user's application context, for AI writing their answers."""
+    """A note of the user's application context, for AI writing their
+    application answers, resumes and cover letters (whichever it's for)."""
 
     def __init__(
         self, data: QueryDict | None = None, instance: ContextNote | None = None
@@ -703,11 +704,25 @@ class ContextNoteForm(forms.ModelForm[ContextNote]):
     @final
     class Meta:
         model = ContextNote
-        fields: ClassVar[list[str]] = ["title", "text"]
-        labels: ClassVar[dict[str, str]] = {"text": "Context"}
+        fields: ClassVar[list[str]] = [
+            "title",
+            "text",
+            "use_for_application",
+            "use_for_resume",
+            "use_for_cover_letter",
+        ]
+        labels: ClassVar[dict[str, str]] = {
+            "text": "Context",
+            "use_for_application": "Applications",
+            "use_for_resume": "Resumes",
+            "use_for_cover_letter": "Cover letters",
+        }
         help_texts: ClassVar[dict[str, str]] = {
             "title": "What it's about, for example Work authorization or Salary expectations.",
-            "text": "What AI should know or keep in mind when it answers application questions for you.",
+            "text": "What AI should know or keep in mind when it writes for you.",
+            "use_for_application": "Given to AI when it fills in application forms and answers their questions.",
+            "use_for_resume": "Given to AI when it writes a resume for a job.",
+            "use_for_cover_letter": "Given to AI when it writes a cover letter for a job.",
         }
         widgets: ClassVar[dict[str, forms.Widget]] = {
             "title": forms.TextInput(attrs={"autofocus": True}),

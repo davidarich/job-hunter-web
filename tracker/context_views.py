@@ -1,8 +1,10 @@
 """The Context page: titled notes a user writes for AI to consider when it
-fills in application questions and writes answers for them.
+fills in application questions and writes answers, resumes and cover letters
+for them. Each note says which of those it's used for.
 
 The notes are given out with the user's profile and resume by the API's
-/application-context endpoint (api/routers/application_context.py). Each
+/application-context endpoint (api/routers/application_context.py), all of
+them or only those for one purpose. Each
 note has add and edit pages; deleting one is a soft delete, with Undo and
 Recently deleted, as for resume entries.
 """

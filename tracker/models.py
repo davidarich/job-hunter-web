@@ -686,9 +686,18 @@ class Certification(ResumeEntry):
 
 # --- Application context -----------------------------------------------------------
 # Notes a user writes for AI to consider when it fills in application questions
-# and writes answers for them (e.g. work authorization, salary expectations,
-# what they want to stress). Given out, with the profile and resume, by the
-# API's /application-context endpoint.
+# and writes their resumes and cover letters (e.g. work authorization, salary
+# expectations, what they want to stress). Given out, with the profile and
+# resume, by the API's /application-context endpoint; each note says which of
+# those it's for.
+
+# What a context note can be used for (the API's `purpose`), and the field
+# that says whether it is.
+CONTEXT_PURPOSES: dict[str, str] = {
+    "application": "use_for_application",
+    "resume": "use_for_resume",
+    "cover_letter": "use_for_cover_letter",
+}
 
 
 class ContextNote(models.Model):
@@ -702,6 +711,11 @@ class ContextNote(models.Model):
     )
     title: models.CharField[str] = models.CharField(max_length=200)
     text: models.TextField[str] = models.TextField()
+    # Where the note is given to AI (see CONTEXT_PURPOSES). With none, it's
+    # kept but not used.
+    use_for_application: models.BooleanField[bool] = models.BooleanField(default=True)
+    use_for_resume: models.BooleanField[bool] = models.BooleanField(default=True)
+    use_for_cover_letter: models.BooleanField[bool] = models.BooleanField(default=True)
     created_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now_add=True)
     updated_at: models.DateTimeField[datetime] = models.DateTimeField(auto_now=True)
     # Soft delete: hidden everywhere in the app (still visible in the admin).

@@ -64,6 +64,7 @@ class ApplicationContextTests(ApiTestCase):
         )
         self.assertEqual(payload["context"], [])
         self.assertIsNone(payload["job"])  # no application_id
+        self.assertIsNone(payload["purpose"])  # all the notes
         # Reading doesn't create a resume.
         self.assertFalse(Resume.objects.filter(user_owner=self.user).exists())
 
@@ -185,6 +186,66 @@ class ApplicationContextTests(ApiTestCase):
                 (str(second.id), "Salary", "At least $150k."),
             ],
         )
+
+    def test_purpose_gives_only_the_notes_for_it(self):
+        everything = ContextNote.objects.create(
+            user_owner=self.user, title="Work authorization", text="US citizen."
+        )
+        resume = ContextNote.objects.create(
+            user_owner=self.user,
+            title="Resume Notes",
+            text="One page.",
+            use_for_application=False,
+            use_for_cover_letter=False,
+        )
+        letter = ContextNote.objects.create(
+            user_owner=self.user,
+            title="Cover Letter Notes",
+            text="Mention relocation.",
+            use_for_application=False,
+            use_for_resume=False,
+        )
+        parked = ContextNote.objects.create(
+            user_owner=self.user,
+            title="Parked",
+            text="Not now.",
+            use_for_application=False,
+            use_for_resume=False,
+            use_for_cover_letter=False,
+        )
+        cases = {
+            "application": [everything],
+            "resume": [everything, resume],
+            "cover_letter": [everything, letter],
+            None: [everything, resume, letter, parked],
+        }
+        for purpose, wanted in cases.items():
+            with self.subTest(purpose=purpose):
+                query = f"?purpose={purpose}" if purpose else ""
+                payload = self.ok("GET", f"{PATH}{query}")
+                notes = cast(list[Json], payload["context"])
+                self.assertEqual(
+                    [note["id"] for note in notes], [str(note.id) for note in wanted]
+                )
+                self.assertEqual(payload["purpose"], purpose)
+        # The rest doesn't change with the purpose.
+        self.assertEqual(
+            cast(Json, self.ok("GET", f"{PATH}?purpose=resume")["profile"]),
+            cast(Json, self.ok("GET", PATH)["profile"]),
+        )
+
+    def test_purpose_with_the_job(self):
+        company = Company.objects.create(name="Acme")
+        job = Job.objects.create(user_owner=self.user, company=company, title="Lead")
+        payload = self.ok("GET", f"{PATH}?application_id={job.id}&purpose=cover_letter")
+        self.assertEqual(cast(Json, payload["job"])["title"], "Lead")
+        self.assertEqual(payload["purpose"], "cover_letter")
+
+    def test_purpose_must_be_known(self):
+        response = self.call("GET", f"{PATH}?purpose=email")
+        self.assertEqual(response.status_code, 422)
+        errors = cast(dict[str, list[str]], cast(Json, response.json())["errors"])
+        self.assertIn("purpose", errors)
 
     def test_only_the_token_owners_data(self):
         _ = Resume.objects.create(user_owner=self.other, summary="Someone else")

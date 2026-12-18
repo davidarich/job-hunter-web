@@ -1,6 +1,7 @@
-"""Everything an AI needs to fill in job applications for a user: their
-profile, their resume, the context notes they wrote for it and, if asked
-for, the job they're applying to."""
+"""Everything an AI needs to fill in job applications, or write a resume or
+cover letter, for a user: their profile, their resume, the context notes they
+wrote for it (all of them, or only those for one purpose) and, if asked for,
+the job they're applying to."""
 
 import uuid
 from datetime import date
@@ -20,7 +21,7 @@ from tracker.ownership import (
 from ..schemas import (
     ApplicationContextOut,
     CertificationOut,
-    ContextNoteOut,
+    ContextPurposeValue,
     EducationOut,
     ProfileOut,
     ResumeOut,
@@ -28,6 +29,7 @@ from ..schemas import (
     WorkExperienceOut,
 )
 from . import jobs
+from .context_notes import context_note_out
 
 
 def month(day: date | None) -> str | None:
@@ -106,19 +108,18 @@ def resume_out(user: User) -> ResumeOut:
 
 
 def application_context(
-    user: User, application_id: uuid.UUID | None = None
+    user: User,
+    application_id: uuid.UUID | None = None,
+    purpose: ContextPurposeValue | None = None,
 ) -> ApplicationContextOut:
     """The user's context, with the job `application_id` if given: one of
-    their own jobs (not deleted), else a 404."""
+    their own jobs (not deleted), else a 404. With `purpose`, only the context
+    notes for it; without, all of them."""
     job = jobs.job_detail(user, application_id) if application_id else None
     return ApplicationContextOut(
         profile=profile_out(user),
         resume=resume_out(user),
-        context=[
-            ContextNoteOut(
-                id=note.id, title=note.title, text=note.text, updated_at=note.updated_at
-            )
-            for note in context_notes_for(user)
-        ],
+        context=[context_note_out(note) for note in context_notes_for(user, purpose)],
         job=job,
+        purpose=purpose,
     )

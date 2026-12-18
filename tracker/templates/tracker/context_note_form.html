@@ -5,11 +5,12 @@
 
 {% block content %}
 {% comment %}
-  Add or edit an application context note (tracker/context_views.py).
+  Add or edit an application context note (tracker/context_views.py), and
+  pick what it's used for.
 {% endcomment %}
 <div class="max-w-2xl">
   <h1 class="text-2xl font-semibold tracking-tight">{{ heading }}</h1>
-  <p class="mt-1 text-sm text-ink-muted">Context for AI answering your application questions.</p>
+  <p class="mt-1 text-sm text-ink-muted">Context for AI writing your applications, resumes and cover letters.</p>
 
   <form method="post" action="{{ action }}" class="mt-6 rounded-2xl border border-line bg-panel p-5 lg:p-6" novalidate>
     {% csrf_token %}
@@ -21,9 +22,17 @@
     {% endif %}
 
     <div class="grid gap-y-8">
-      {% for field in form %}
-        {% include "partials/form_field.html" with field=field %}
-      {% endfor %}
+      {% include "partials/form_field.html" with field=form.title %}
+      {% include "partials/form_field.html" with field=form.text %}
+      <fieldset>
+        <legend class="text-sm font-medium text-ink">Use for</legend>
+        <p class="mt-1 text-xs text-ink-faint">Where AI is given this note. Untick all three to keep it without using it.</p>
+        <div class="mt-4 grid gap-y-4">
+          {% include "partials/checkbox_field.html" with field=form.use_for_application %}
+          {% include "partials/checkbox_field.html" with field=form.use_for_resume %}
+          {% include "partials/checkbox_field.html" with field=form.use_for_cover_letter %}
+        </div>
+      </fieldset>
     </div>
 
     <div class="mt-8 flex items-center gap-3">

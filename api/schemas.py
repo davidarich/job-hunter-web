@@ -31,6 +31,9 @@ type WorkplaceValue = Literal["", "in_office", "hybrid", "remote"]
 type CreationSourceValue = Literal["manual", "api", "mcp"]
 # Job.DescriptionFormat values (tests keep these in step).
 type DescriptionFormatValue = Literal["text", "html"]
+# CONTEXT_PURPOSES keys: what a context note is used for (tests keep these in
+# step).
+type ContextPurposeValue = Literal["application", "resume", "cover_letter"]
 # A status filter: a status, "none" (not applied yet), "open" (everything but
 # closed and ignored) or "all".
 type StatusFilter = Literal[
@@ -345,33 +348,68 @@ class ResumeOut(Schema):
     updated_at: datetime | None  # the summary or skills; None if never saved
 
 
+USE_FOR_APPLICATION_HELP = (
+    "Whether the note is given to AI filling in application forms and "
+    + "answering their questions."
+)
+USE_FOR_RESUME_HELP = "Whether the note is given to AI writing a resume."
+USE_FOR_COVER_LETTER_HELP = "Whether the note is given to AI writing a cover letter."
+
+
 class ContextNoteOut(Schema):
     id: uuid.UUID
     title: str
     text: str
+    use_for_application: bool = Field(description=USE_FOR_APPLICATION_HELP)
+    use_for_resume: bool = Field(description=USE_FOR_RESUME_HELP)
+    use_for_cover_letter: bool = Field(description=USE_FOR_COVER_LETTER_HELP)
     updated_at: datetime
 
 
 # Titles of at most 200 characters, and text of at most 20,000, both required
-# (checked by the Context page's form, with its messages).
+# (checked by the Context page's form, with its messages). A new note is used
+# for everything unless told otherwise; with none of the three, it's kept but
+# not used.
 class ContextNoteIn(Schema):
     title: str
     text: str
+    use_for_application: bool = Field(
+        default=True, description=USE_FOR_APPLICATION_HELP
+    )
+    use_for_resume: bool = Field(default=True, description=USE_FOR_RESUME_HELP)
+    use_for_cover_letter: bool = Field(
+        default=True, description=USE_FOR_COVER_LETTER_HELP
+    )
 
 
 class ContextNotePatch(Schema):
     title: str = ""
     text: str = ""
+    use_for_application: bool = Field(
+        default=False, description=USE_FOR_APPLICATION_HELP
+    )
+    use_for_resume: bool = Field(default=False, description=USE_FOR_RESUME_HELP)
+    use_for_cover_letter: bool = Field(
+        default=False, description=USE_FOR_COVER_LETTER_HELP
+    )
 
 
 CONTEXT_NOTE_TITLE_HELP = (
     "Only the notes with exactly this title (case-sensitive), to look one up "
     + "by name."
 )
+CONTEXT_PURPOSE_HELP = (
+    "Only the notes for this: application (filling in application forms and "
+    + "answering their questions), resume or cover_letter. Leave it out for "
+    + "all the notes."
+)
 
 
 class ContextNoteParams(Schema):
     title: str = Field(default="", max_length=200, description=CONTEXT_NOTE_TITLE_HELP)
+    purpose: ContextPurposeValue | None = Field(
+        default=None, description=CONTEXT_PURPOSE_HELP
+    )
 
 
 APPLICATION_ID_HELP = (
@@ -384,16 +422,21 @@ class ApplicationContextParams(Schema):
     application_id: uuid.UUID | None = Field(
         default=None, description=APPLICATION_ID_HELP
     )
+    purpose: ContextPurposeValue | None = Field(
+        default=None, description=CONTEXT_PURPOSE_HELP
+    )
 
 
 class ApplicationContextOut(Schema):
     profile: ProfileOut
     resume: ResumeOut
-    # Notes the user wrote for AI to consider when it answers application
-    # questions for them (the Context page), oldest first.
+    # Notes the user wrote for AI to consider (the Context page), oldest
+    # first: those for `purpose`, or all of them without one.
     context: list[ContextNoteOut]
     # The job given as application_id, else None.
     job: JobOut | None
+    # The purpose the notes were chosen for, as asked; None: all the notes.
+    purpose: ContextPurposeValue | None
 
 
 POSTING_URL_HELP = (

@@ -15,6 +15,7 @@ from django.db.models import Model, Prefetch, QuerySet
 from accounts.models import User
 
 from .models import (
+    CONTEXT_PURPOSES,
     Application,
     ApplicationStatusChange,
     Certification,
@@ -193,11 +194,15 @@ def deleted_certifications_for(user: User) -> QuerySet[Certification]:
     )
 
 
-def context_notes_for(user: User) -> QuerySet[ContextNote]:
-    """`user`'s application context notes, oldest first."""
-    return ContextNote.objects.filter(
+def context_notes_for(user: User, purpose: str | None = None) -> QuerySet[ContextNote]:
+    """`user`'s application context notes, oldest first; with `purpose` (a
+    key of CONTEXT_PURPOSES), only the notes for it."""
+    notes = ContextNote.objects.filter(
         **{OWNER_PATHS[ContextNote]: user}, **ACTIVE_FILTERS[ContextNote]
     )
+    if purpose is not None:
+        notes = notes.filter(**{CONTEXT_PURPOSES[purpose]: True})
+    return notes
 
 
 def deleted_context_notes_for(user: User) -> QuerySet[ContextNote]:

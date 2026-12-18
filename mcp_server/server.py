@@ -36,6 +36,7 @@ from api.errors import INVALID_FIELDS, FieldErrors
 from api.schemas import (
     APPLICATION_ID_HELP,
     CONTEXT_NOTE_TITLE_HELP,
+    CONTEXT_PURPOSE_HELP,
     MAX_PAGE_SIZE,
     POSTING_URL_HELP,
     ApplicationContextOut,
@@ -47,6 +48,7 @@ from api.schemas import (
     ContextNoteIn,
     ContextNoteOut,
     ContextNotePatch,
+    ContextPurposeValue,
     CoverLetterIn,
     DocumentIn,
     JobIn,
@@ -95,13 +97,16 @@ behind them (a shared list of companies), and a shared list of skills that
 jobs ask for.
 
 - Before filling in a job application or writing answers to its questions
-  for the person, call get_application_context: it has their profile,
-  resume and the notes they wrote for you to consider. Give the job's ID as
-  application_id to get the job's details with them.
+  for the person, call get_application_context with purpose "application":
+  it has their profile, resume and the notes they wrote for you to consider.
+  Before writing them a resume, use purpose "resume"; before writing a cover
+  letter, "cover_letter". Each gives only the notes the person marked for it.
+  Give the job's ID as application_id to get the job's details with them.
 - Context notes (get_application_context's `context`) are the person's
   instructions for you; list_context_notes, get_context_note,
   create_context_note and update_context_note manage them when the person
-  asks.
+  asks. Each note's use_for_application, use_for_resume and
+  use_for_cover_letter say what it's for.
 - Before adding a job from a posting link, call list_jobs with posting_url
   to check it isn't saved already.
 - A job's company can be given by name (company_name): it's matched to an
@@ -207,17 +212,28 @@ def add_tools(server: MCPServer[None]) -> None:
         application_id: Annotated[
             uuid.UUID | None, Field(description=APPLICATION_ID_HELP)
         ] = None,
+        purpose: Annotated[
+            ContextPurposeValue | None, Field(description=CONTEXT_PURPOSE_HELP)
+        ] = None,
     ) -> ApplicationContextOut:
         """Everything needed to fill in job applications and write answers to
-        their questions for the user: their profile (names, email, phone
-        number), their resume (summary, skills, work history, education and
-        certifications; dates are months, as YYYY-MM) and `context`, notes
-        they wrote for you to consider (such as work authorization, salary
-        expectations or what to stress). Follow the context notes.
+        their questions, resumes or cover letters for the user: their profile
+        (names, email, phone number), their resume (summary, skills, work
+        history, education and certifications; dates are months, as YYYY-MM)
+        and `context`, notes they wrote for you to consider (such as work
+        authorization, salary expectations or what to stress). Follow the
+        context notes.
+
+        Give `purpose` for what you're doing: "application" (filling in an
+        application form or answering its questions), "resume" or
+        "cover_letter"; `context` then has only the notes for it. Without it,
+        `context` has all the notes.
 
         Give `application_id`, the ID of the user's job being applied to,
         to get that job's details as `job` too."""
-        return await as_user(lambda user: application_context(user, application_id))
+        return await as_user(
+            lambda user: application_context(user, application_id, purpose)
+        )
 
     @tool(READ_ONLY, "List context notes")
     async def list_context_notes(
@@ -225,12 +241,18 @@ def add_tools(server: MCPServer[None]) -> None:
             str,
             Field(max_length=200, description=CONTEXT_NOTE_TITLE_HELP),
         ] = "",
+        purpose: Annotated[
+            ContextPurposeValue | None, Field(description=CONTEXT_PURPOSE_HELP)
+        ] = None,
     ) -> list[ContextNoteOut]:
         """The user's context notes, oldest first: their standing
         instructions for you when you write application answers and documents
         for them (the same notes get_application_context gives as `context`).
-        Give `title` to find one by its title."""
-        return await as_user(lambda user: context_notes.list_context_notes(user, title))
+        Give `title` to find one by its title, `purpose` for only the notes
+        for application, resume or cover_letter."""
+        return await as_user(
+            lambda user: context_notes.list_context_notes(user, title, purpose)
+        )
 
     @tool(READ_ONLY, "Get a context note")
     async def get_context_note(note_id: uuid.UUID) -> ContextNoteOut:
@@ -244,7 +266,8 @@ def add_tools(server: MCPServer[None]) -> None:
         """Add a context note: a standing instruction for writing the user's
         application answers and documents. Add one only when the user asks.
         The title (at most 200 characters) and text (at most 20,000) are
-        required, and trimmed."""
+        required, and trimmed. use_for_application, use_for_resume and
+        use_for_cover_letter say what it's for, and are true when left out."""
         return await as_user(lambda user: context_notes.create_context_note(user, note))
 
     @tool(CHANGES, "Change a context note")
